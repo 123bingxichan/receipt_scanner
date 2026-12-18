@@ -4,10 +4,10 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"] as const;
 
 export function validateUpload(file: { type: string; size: number }): string | null {
+  if (file.size === 0) return "File is empty.";
   if (!(ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) {
     return "Unsupported file type. Use JPEG, PNG, WebP or HEIC.";
   }
-  if (file.size === 0) return "File is empty.";
   if (file.size > MAX_UPLOAD_BYTES) return "File is too large (max 10 MB).";
   return null;
 }

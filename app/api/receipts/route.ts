@@ -6,7 +6,7 @@ import { enrichReceipt } from "@/lib/items/enrich";
 import { getOcrProvider } from "@/lib/ocr";
 import { extractReceipt } from "@/lib/receipts/extract";
 import { toReceiptRecord } from "@/lib/receipts/mapper";
-import { validateUpload } from "@/lib/receipts/validation";
+import { readUpload } from "@/lib/receipts/upload";
 import { getStorage } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -28,16 +28,16 @@ export const POST = withApiErrors(async (request: NextRequest) => {
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
   }
-  const invalid = validateUpload(file);
-  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+  const upload = await readUpload(file);
+  if ("error" in upload) return NextResponse.json({ error: upload.error }, { status: 400 });
+  const { bytes, mimeType } = upload;
 
   const userId = await getCurrentUserId();
-  const bytes = Buffer.from(await file.arrayBuffer());
   const storage = getStorage();
 
   let rawText: string;
   try {
-    rawText = await getOcrProvider().extractText({ bytes, mimeType: file.type, filename: file.name });
+    rawText = await getOcrProvider().extractText({ bytes, mimeType, filename: file.name });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "OCR failed" },
@@ -46,13 +46,13 @@ export const POST = withApiErrors(async (request: NextRequest) => {
   }
 
   const extracted = await enrichReceipt(extractReceipt(rawText));
-  const imageKey = await storage.save({ userId, bytes, mimeType: file.type });
+  const imageKey = await storage.save({ userId, bytes, mimeType });
   try {
     const row = await createReceipt(userId, {
       imageKey,
       originalName: file.name,
-      mimeType: file.type,
-      sizeBytes: file.size,
+      mimeType,
+      sizeBytes: bytes.length,
       rawText,
       extracted
     });

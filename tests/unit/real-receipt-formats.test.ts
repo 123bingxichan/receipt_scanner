@@ -57,6 +57,47 @@ describe("real receipt formats", () => {
     expect(r.purchasedAt?.toISOString()).toBe("2026-06-25T19:37:00.000Z");
   });
 
+  it("reads prices whose decimal point came back as a comma and space or a colon", () => {
+    const text = "Shop\n0.31.1b e 1.69 / 1D\nWT\tSM GRANNY SMTH APP\t0.52 F\nGREEN ONIONS\t0, 99 F\nCHOICE ANGUS SRLN\t10:11 F";
+    expect(items(text)).toEqual([
+      ["SM GRANNY SMTH APP", 52, "0.31 lb"],
+      ["GREEN ONIONS", 99, null],
+      ["CHOICE ANGUS SRLN", 1011, null]
+    ]);
+    expect(items("Shop\nOPEN DAILY\t9:00 A\nCLOSES\t9:00 P")).toEqual([]);
+  });
+
+  it("takes Costco's instant discounts off the item above and drops its flags and codes", () => {
+    const text = [
+      "COSTCO WHOLESALE",
+      "E\t1243864 O.N. GS WHEY\t84.99 A",
+      "E 0000404469 /1243864\t19.00-A",
+      "1951871 WILDEKOREAN",
+      "E\t9.99",
+      "1165418 KS CAB 3L\t13.99 A",
+      "3300000000 CA REDEMP VA\t0.25 A\t1038",
+      "E\t10068516\tJMBO MEATBAL\t13.99",
+      "E 0000405117\t/1006856\t3.50 -",
+      "1927215 ORGCREATINE\t19.99A",
+      "REMIUM",
+      "0404687 /1927215\t5.00 - A\tET ONIO",
+      "SUBTOTAL\t115.70",
+      "TAX\t12.29"
+    ].join("\n");
+    expect(items(text)).toEqual([
+      ["O.N. GS WHEY", 6599, null],
+      ["WILDEKOREAN", 999, null],
+      ["KS CAB 3L", 1399, null],
+      ["CA REDEMP VA", 25, null],
+      ["JMBO MEATBAL", 1049, null],
+      ["ORGCREATINE", 1499, null]
+    ]);
+  });
+
+  it("does not take the Price column when the You Pay price is unreadable", () => {
+    expect(items("Shop\nBARQS ROOT BEER\t13.99\t0 00 B")).toEqual([]);
+  });
+
   it("does not mistake a package size for a price", () => {
     expect(items("Shop\nCOFFEE 12.50 oz")).toEqual([]);
   });
