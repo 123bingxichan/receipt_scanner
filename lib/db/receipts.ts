@@ -4,7 +4,7 @@ import type { ExtractedReceipt } from "@/lib/receipts/extract";
 import { dominantCategory } from "@/lib/receipts/mapper";
 import type { ReceiptUpdate } from "@/lib/receipts/validation";
 
-const withItems = { lineItems: { orderBy: { createdAt: "asc" as const } } };
+const withItems = { lineItems: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }] } };
 
 export function listReceipts(userId: string, status?: "APPROVED" | "NEEDS_REVIEW") {
   return prisma.receipt.findMany({
@@ -71,7 +71,7 @@ export async function updateReceipt(userId: string, id: string, update: ReceiptU
       data: {
         merchantName: update.merchant,
         purchasedAt: new Date(update.purchasedAt),
-        totalCents: update.items.reduce((s, i) => s + i.lineTotalCents, 0),
+        totalCents: update.items.reduce((s, i) => s + i.lineTotalCents, existing.taxCents ?? 0),
         lineItems: {
           create: update.items.map((i) => ({
             description: i.name,

@@ -15,6 +15,7 @@ export interface DbReceipt {
   merchantName: string | null;
   purchasedAt: Date | null;
   totalCents: number | null;
+  taxCents?: number | null;
   rawText: string | null;
   createdAt: Date;
   lineItems: DbLineItem[];
@@ -35,6 +36,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
     merchant: row.merchantName ?? "Unknown merchant",
     purchasedAt: (row.purchasedAt ?? row.createdAt).toISOString(),
     totalCents: row.totalCents ?? items.reduce((sum, i) => sum + i.lineTotalCents, 0),
+    taxCents: row.taxCents ?? 0,
     items,
     rawOcrText: row.rawText ?? "",
     createdAt: row.createdAt.toISOString()

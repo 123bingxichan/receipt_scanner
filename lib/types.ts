@@ -24,7 +24,9 @@ export interface ReceiptRecord {
   id: string;
   merchant: string;
   purchasedAt: string;
+  /** What was paid, including tax. */
   totalCents: number;
+  taxCents?: number;
   items: ReceiptItem[];
   rawOcrText: string;
   createdAt: string;

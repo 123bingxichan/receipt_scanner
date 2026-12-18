@@ -22,9 +22,17 @@ async function readJson(res: Response): Promise<{ error?: string; receipt?: Rece
   return res.json().catch(() => ({}));
 }
 
+/** What will be saved: the items plus the tax read from the receipt. */
+function draftTotal(receipt: ReceiptRecord): number {
+  return receipt.items.reduce((sum, item) => sum + item.lineTotalCents, receipt.taxCents ?? 0);
+}
+
+// Receipt times are the store's printed local time stored as UTC, so always show them as UTC, unshifted.
+
 export function ReceiptDashboardApp() {
   const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
   const [draft, setDraft] = useState<ReceiptRecord | null>(null);
+  const [printedTotalCents, setPrintedTotalCents] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [lastImportedFile, setLastImportedFile] = useState("");
   const [uploadMessage, setUploadMessage] = useState("");
@@ -100,6 +108,7 @@ export function ReceiptDashboardApp() {
       setLastImportedFile(file.name);
       setUploadMessage("Receipt scanned. Review and edit the extracted rows before saving.");
       setDraft(data.receipt);
+      setPrintedTotalCents(data.receipt.totalCents);
     } catch (error) {
       setUploadMessage(error instanceof Error ? error.message : "Upload failed");
     } finally {
@@ -125,7 +134,7 @@ export function ReceiptDashboardApp() {
       return {
         ...current,
         items: nextItems,
-        totalCents: nextItems.reduce((sum, item) => sum + item.lineTotalCents, 0)
+        totalCents: draftTotal({ ...current, items: nextItems })
       };
     });
   }
@@ -246,7 +255,9 @@ export function ReceiptDashboardApp() {
                     current
                       ? {
                           ...current,
-                          purchasedAt: new Date(event.target.value).toISOString()
+                          purchasedAt: event.target.value
+                            ? new Date(`${event.target.value}Z`).toISOString()
+                            : current.purchasedAt
                         }
                       : current
                   )
@@ -329,11 +340,20 @@ export function ReceiptDashboardApp() {
           </div>
 
           <div className="action-row">
-            <strong>Draft total: {formatUsd(draft.totalCents)}</strong>
+            <strong>
+              Draft total: {formatUsd(draftTotal(draft))}
+              {draft.taxCents ? ` (includes ${formatUsd(draft.taxCents)} tax)` : ""}
+            </strong>
             <button type="button" onClick={saveDraft}>
               Save receipt
             </button>
           </div>
+          {draftTotal(draft) !== printedTotalCents ? (
+            <p className="hint" role="alert">
+              The receipt says {formatUsd(printedTotalCents)}, but these items add up to {formatUsd(draftTotal(draft))}.
+              An item or price was probably misread; compare with the photo before saving.
+            </p>
+          ) : null}
           <details style={{ marginTop: 12 }}>
             <summary>View OCR output for this scan</summary>
             <pre>{draft.rawOcrText}</pre>
@@ -417,7 +437,7 @@ export function ReceiptDashboardApp() {
                   <tr key={`${receipt.id}-${item.id}`}>
                     <td>{item.name}</td>
                     <td>{receipt.merchant}</td>
-                    <td>{new Date(receipt.purchasedAt).toLocaleDateString()}</td>
+                    <td>{new Date(receipt.purchasedAt).toLocaleDateString(undefined, { timeZone: "UTC" })}</td>
                     <td>{item.category}</td>
                     <td>{item.necessity}</td>
                     <td>{formatUsd(item.lineTotalCents)}</td>
@@ -444,7 +464,7 @@ export function ReceiptDashboardApp() {
           receipts.map((receipt) => (
             <details key={receipt.id} style={{ marginTop: 10 }}>
               <summary>
-                {receipt.merchant} · {new Date(receipt.purchasedAt).toLocaleString()} ·{" "}
+                {receipt.merchant} · {new Date(receipt.purchasedAt).toLocaleString(undefined, { timeZone: "UTC" })} ·{" "}
                 {formatUsd(receipt.totalCents)}
               </summary>
               <pre>{receipt.rawOcrText}</pre>

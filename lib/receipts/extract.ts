@@ -1,5 +1,5 @@
 import { inferCategory, inferNecessity } from "@/lib/categorize";
-import { parseReceiptText } from "@/lib/ocr-parser";
+import { findLabelledAmount, parseReceiptText } from "@/lib/ocr-parser";
 
 export interface ExtractedItem {
   description: string;
@@ -26,11 +26,8 @@ export function toCents(dollars: number): number {
 }
 
 function findAmount(text: string, label: RegExp): number | null {
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.trim().match(new RegExp(`^${label.source}\\b.*?(\\d+\\.\\d{2})$`, "i"));
-    if (m) return toCents(Number(m[m.length - 1]));
-  }
-  return null;
+  const dollars = findLabelledAmount(text, label);
+  return dollars === null ? null : toCents(dollars);
 }
 
 export function parseDate(text: string | null): Date | null {
@@ -56,7 +53,7 @@ export function extractReceipt(fullText: string): ExtractedReceipt {
   const items: ExtractedItem[] = parsed.items
     .filter((i) => i.lineTotal !== null)
     .map((i) => {
-      const qty = i.description.match(/(\d+(?:\.\d+)?)\s?(x|ct|lb|kg|oz)\b/i);
+      const qty = (i.quantityText ?? i.description).match(/(\d+(?:\.\d+)?)\s?(x|ct|lb|kg|oz)\b/i);
       const unit = qty?.[2].toLowerCase();
       const grams = qty && unit && GRAMS_PER_UNIT[unit] ? Math.round(Number(qty[1]) * GRAMS_PER_UNIT[unit]) : null;
       const name = i.description.replace(/\s*\d+(?:\.\d+)?\s?(x|ct|lb|kg|oz|gal)\b/i, "").trim() || i.description;
@@ -70,10 +67,12 @@ export function extractReceipt(fullText: string): ExtractedReceipt {
       };
     });
 
-  const subtotalCents = findAmount(fullText, /sub\s?total/);
-  const taxCents = findAmount(fullText, /tax/);
+  const subtotalCents = findAmount(fullText, /^\W*sub\s?total\b/i);
+  const taxCents = findAmount(fullText, /^\W*(?:sales\s+)?tax\b/i);
   const totalCents =
-    findAmount(fullText, /(?:grand\s+)?total/) ?? (items.length ? items.reduce((s, i) => s + i.totalCents, 0) : null);
+    findAmount(fullText, /^\W*(?:grand\s+)?total\b(?!\s+(?:bottle|items?|savings|tax))/i) ??
+    findAmount(fullText, /^\W*(?:balance|amount due)\b/i) ??
+    (items.length ? items.reduce((s, i) => s + i.totalCents, 0) : null);
 
   return {
     merchantName: parsed.merchant,
