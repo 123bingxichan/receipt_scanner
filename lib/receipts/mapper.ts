@@ -3,6 +3,7 @@ import type { ReceiptRecord, ItemCategory, NecessityLevel } from "@/lib/types";
 export interface DbLineItem {
   id: string;
   description: string;
+  productName?: string | null;
   totalCents: number | null;
   quantityText: string | null;
   quantityGrams: number | null;
@@ -25,6 +26,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
   const items = row.lineItems.map((li) => ({
     id: li.id,
     name: li.description,
+    productName: li.productName ?? undefined,
     quantityText: li.quantityText ?? "",
     quantityGrams: li.quantityGrams ?? undefined,
     lineTotalCents: li.totalCents ?? 0,

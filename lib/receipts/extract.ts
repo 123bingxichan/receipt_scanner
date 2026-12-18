@@ -3,6 +3,8 @@ import { findLabelledAmount, parseReceiptText } from "@/lib/ocr-parser";
 
 export interface ExtractedItem {
   description: string;
+  /** What the item really is; filled in by the item lookup. */
+  productName?: string | null;
   quantityText: string | null;
   quantityGrams: number | null;
   totalCents: number;

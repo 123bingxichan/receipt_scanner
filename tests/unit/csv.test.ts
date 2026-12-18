@@ -3,7 +3,7 @@ import { formatUsd, receiptToCsv } from "@/lib/receipt-utils";
 import type { ReceiptRecord } from "@/lib/types";
 
 const HEADER =
-  "receipt_id,merchant,purchased_at,item_name,quantity_text,quantity_grams,line_total_usd,category,necessity";
+  "receipt_id,merchant,purchased_at,item_name,quantity_text,quantity_grams,line_total_usd,category,necessity,product_name";
 
 function receipt(overrides: Partial<ReceiptRecord> = {}): ReceiptRecord {
   return {
@@ -26,6 +26,7 @@ function receipt(overrides: Partial<ReceiptRecord> = {}): ReceiptRecord {
       {
         id: "i2",
         name: "Milk",
+        productName: "Whole milk",
         quantityText: "",
         lineTotalCents: 469,
         category: "dairy",
@@ -44,8 +45,8 @@ describe("receiptToCsv", () => {
   it("writes one row per item, in dollars, escaping commas and quotes", () => {
     expect(receiptToCsv([receipt()]).split("\n")).toEqual([
       HEADER,
-      'r1,"Shop, Inc",2026-10-03T12:00:00.000Z,"Chips ""Family""",1 bag,262,5.29,junk_food,non_necessary',
-      'r1,"Shop, Inc",2026-10-03T12:00:00.000Z,Milk,,,4.69,dairy,necessary'
+      'r1,"Shop, Inc",2026-10-03T12:00:00.000Z,"Chips ""Family""",1 bag,262,5.29,junk_food,non_necessary,',
+      'r1,"Shop, Inc",2026-10-03T12:00:00.000Z,Milk,,,4.69,dairy,necessary,Whole milk'
     ]);
   });
 

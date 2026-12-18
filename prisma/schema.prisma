@@ -49,6 +49,8 @@ model LineItem {
   receiptId     String
   receipt       Receipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   description   String
+  /// What the item really is, as looked up from its receipt text ("Oaxaca cheese" for "TALAVERA OAXACA").
+  productName   String?
   quantity      Float?
   unitCents     Int?
   totalCents    Int?

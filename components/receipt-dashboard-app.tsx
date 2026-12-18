@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { formatUsd, receiptToCsv } from "@/lib/receipt-utils";
-import { ItemCategory, NecessityLevel, ReceiptItem, ReceiptRecord } from "@/lib/types";
+import { ItemCategory, ReceiptItem, ReceiptRecord } from "@/lib/types";
 
 const CATEGORY_OPTIONS: ItemCategory[] = [
   "produce",
@@ -14,8 +14,6 @@ const CATEGORY_OPTIONS: ItemCategory[] = [
   "beverage",
   "other"
 ];
-
-const NECESSITY_OPTIONS: NecessityLevel[] = ["necessary", "non_necessary", "unknown"];
 
 /** Parse a JSON body, tolerating empty or non-JSON error responses. */
 async function readJson(res: Response): Promise<{ error?: string; receipt?: ReceiptRecord }> {
@@ -62,35 +60,13 @@ export function ReceiptDashboardApp() {
     return Array.from(categoryMap.entries()).sort((a, b) => b[1] - a[1]);
   }, [receipts]);
 
-  const spendByNecessity = useMemo(() => {
-    const counts: Record<NecessityLevel, number> = {
-      necessary: 0,
-      non_necessary: 0,
-      unknown: 0
-    };
-    receipts.forEach((receipt) => {
-      receipt.items.forEach((item) => {
-        counts[item.necessity] += item.lineTotalCents;
-      });
-    });
-    return counts;
-  }, [receipts]);
-
-  const merchantSpend = useMemo(() => {
-    const map = new Map<string, number>();
-    receipts.forEach((receipt) => {
-      map.set(receipt.merchant, (map.get(receipt.merchant) ?? 0) + receipt.totalCents);
-    });
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [receipts]);
-
   const filteredItems = useMemo(() => {
     const normalized = searchTerm.trim().toLowerCase();
     const all = receipts.flatMap((receipt) =>
       receipt.items.map((item) => ({ receipt, item }))
     );
     if (!normalized) return all;
-    return all.filter(({ item }) => item.name.toLowerCase().includes(normalized));
+    return all.filter(({ item }) => `${item.productName ?? ""} ${item.name}`.toLowerCase().includes(normalized));
   }, [receipts, searchTerm]);
 
   async function onFileUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -148,8 +124,9 @@ export function ReceiptDashboardApp() {
         body: JSON.stringify({
           merchant: draft.merchant,
           purchasedAt: draft.purchasedAt,
-          items: draft.items.map(({ name, quantityText, quantityGrams, lineTotalCents, category, necessity }) => ({
+          items: draft.items.map(({ name, productName, quantityText, quantityGrams, lineTotalCents, category, necessity }) => ({
             name,
+            productName: productName?.trim() || undefined,
             quantityText,
             quantityGrams,
             lineTotalCents,
@@ -187,10 +164,10 @@ export function ReceiptDashboardApp() {
       <header className="hero-block">
         <div>
           <p className="eyebrow">Receipt Scan MVP</p>
-          <h1>Track ingredient costs and necessity spending.</h1>
+          <h1>Track ingredient costs and spending.</h1>
           <p className="lede">
             Upload or capture receipt photos, correct line-item extraction, classify groceries,
-            and export data for future GPT cost-per-dish analysis.
+            and export data for future cost-per-dish analysis.
           </p>
         </div>
       </header>
@@ -237,15 +214,6 @@ export function ReceiptDashboardApp() {
           <h2>2) Review extracted items</h2>
           <div className="draft-meta">
             <label>
-              Merchant
-              <input
-                value={draft.merchant}
-                onChange={(event) =>
-                  setDraft((current) => (current ? { ...current, merchant: event.target.value } : current))
-                }
-              />
-            </label>
-            <label>
               Purchase time
               <input
                 type="datetime-local"
@@ -270,11 +238,11 @@ export function ReceiptDashboardApp() {
             <table>
               <thead>
                 <tr>
-                  <th>Item</th>
-                  <th>Qty / Weight</th>
+                  <th>On receipt</th>
+                  <th>What it is</th>
+                  <th>Amount</th>
                   <th>Cost (USD)</th>
                   <th>Category</th>
-                  <th>Necessity</th>
                 </tr>
               </thead>
               <tbody>
@@ -284,6 +252,13 @@ export function ReceiptDashboardApp() {
                       <input
                         value={item.name}
                         onChange={(event) => updateDraftItem(item.id, { name: event.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        value={item.productName ?? ""}
+                        placeholder="Unknown"
+                        onChange={(event) => updateDraftItem(item.id, { productName: event.target.value })}
                       />
                     </td>
                     <td>
@@ -313,20 +288,6 @@ export function ReceiptDashboardApp() {
                         }
                       >
                         {CATEGORY_OPTIONS.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <select
-                        value={item.necessity}
-                        onChange={(event) =>
-                          updateDraftItem(item.id, { necessity: event.target.value as NecessityLevel })
-                        }
-                      >
-                        {NECESSITY_OPTIONS.map((option) => (
                           <option key={option} value={option}>
                             {option}
                           </option>
@@ -368,17 +329,9 @@ export function ReceiptDashboardApp() {
             <h3>Total tracked spend</h3>
             <p>{formatUsd(monthlyTotal)}</p>
           </article>
-          <article>
-            <h3>Necessary items</h3>
-            <p>{formatUsd(spendByNecessity.necessary)}</p>
-          </article>
-          <article>
-            <h3>Non-necessary items</h3>
-            <p>{formatUsd(spendByNecessity.non_necessary)}</p>
-          </article>
         </div>
 
-        <div className="grid-2">
+        <div>
           <article>
             <h3>Spend by category</h3>
             <ul>
@@ -386,21 +339,6 @@ export function ReceiptDashboardApp() {
                 spendByCategory.map(([category, cents]) => (
                   <li key={category}>
                     <span>{category}</span>
-                    <strong>{formatUsd(cents)}</strong>
-                  </li>
-                ))
-              ) : (
-                <li>No data yet.</li>
-              )}
-            </ul>
-          </article>
-          <article>
-            <h3>Merchant trends</h3>
-            <ul>
-              {merchantSpend.length > 0 ? (
-                merchantSpend.map(([merchant, cents]) => (
-                  <li key={merchant}>
-                    <span>{merchant}</span>
                     <strong>{formatUsd(cents)}</strong>
                   </li>
                 ))
@@ -424,10 +362,9 @@ export function ReceiptDashboardApp() {
             <thead>
               <tr>
                 <th>Item</th>
-                <th>Merchant</th>
+                <th>Amount</th>
                 <th>Date</th>
                 <th>Category</th>
-                <th>Necessity</th>
                 <th>Cost</th>
               </tr>
             </thead>
@@ -435,17 +372,19 @@ export function ReceiptDashboardApp() {
               {filteredItems.length > 0 ? (
                 filteredItems.map(({ receipt, item }) => (
                   <tr key={`${receipt.id}-${item.id}`}>
-                    <td>{item.name}</td>
-                    <td>{receipt.merchant}</td>
+                    <td>
+                      {item.productName ?? item.name}
+                      {item.productName ? <div className="hint">{item.name}</div> : null}
+                    </td>
+                    <td>{item.quantityText}</td>
                     <td>{new Date(receipt.purchasedAt).toLocaleDateString(undefined, { timeZone: "UTC" })}</td>
                     <td>{item.category}</td>
-                    <td>{item.necessity}</td>
                     <td>{formatUsd(item.lineTotalCents)}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6}>No items match yet.</td>
+                  <td colSpan={5}>No items match yet.</td>
                 </tr>
               )}
             </tbody>
@@ -464,7 +403,7 @@ export function ReceiptDashboardApp() {
           receipts.map((receipt) => (
             <details key={receipt.id} style={{ marginTop: 10 }}>
               <summary>
-                {receipt.merchant} · {new Date(receipt.purchasedAt).toLocaleString(undefined, { timeZone: "UTC" })} ·{" "}
+                {new Date(receipt.purchasedAt).toLocaleString(undefined, { timeZone: "UTC" })} ·{" "}
                 {formatUsd(receipt.totalCents)}
               </summary>
               <pre>{receipt.rawOcrText}</pre>

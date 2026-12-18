@@ -12,7 +12,10 @@ export type ItemCategory =
 
 export interface ReceiptItem {
   id: string;
+  /** The text printed on the receipt. */
   name: string;
+  /** What the item really is, when it could be looked up. */
+  productName?: string;
   quantityText: string;
   quantityGrams?: number;
   lineTotalCents: number;
