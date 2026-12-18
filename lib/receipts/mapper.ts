@@ -3,6 +3,7 @@ import type { ReceiptRecord, ItemCategory, NecessityLevel } from "@/lib/types";
 export interface DbLineItem {
   id: string;
   description: string;
+  productName?: string | null;
   totalCents: number | null;
   quantityText: string | null;
   quantityGrams: number | null;
@@ -15,6 +16,7 @@ export interface DbReceipt {
   merchantName: string | null;
   purchasedAt: Date | null;
   totalCents: number | null;
+  taxCents?: number | null;
   rawText: string | null;
   createdAt: Date;
   lineItems: DbLineItem[];
@@ -24,6 +26,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
   const items = row.lineItems.map((li) => ({
     id: li.id,
     name: li.description,
+    productName: li.productName ?? undefined,
     quantityText: li.quantityText ?? "",
     quantityGrams: li.quantityGrams ?? undefined,
     lineTotalCents: li.totalCents ?? 0,
@@ -35,6 +38,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
     merchant: row.merchantName ?? "Unknown merchant",
     purchasedAt: (row.purchasedAt ?? row.createdAt).toISOString(),
     totalCents: row.totalCents ?? items.reduce((sum, i) => sum + i.lineTotalCents, 0),
+    taxCents: row.taxCents ?? 0,
     items,
     rawOcrText: row.rawText ?? "",
     createdAt: row.createdAt.toISOString()

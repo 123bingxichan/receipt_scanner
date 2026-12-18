@@ -17,7 +17,8 @@ export function receiptToCsv(receipts: ReceiptRecord[]): string {
     "quantity_grams",
     "line_total_usd",
     "category",
-    "necessity"
+    "necessity",
+    "product_name"
   ];
 
   const rows = receipts.flatMap((receipt) =>
@@ -30,7 +31,8 @@ export function receiptToCsv(receipts: ReceiptRecord[]): string {
       item.quantityGrams?.toString() ?? "",
       (item.lineTotalCents / 100).toFixed(2),
       item.category,
-      item.necessity
+      item.necessity,
+      item.productName ?? ""
     ])
   );
 

@@ -1,3 +1,6 @@
+import { prepareForOcr } from "@/lib/ocr/image";
+import { overlayToText } from "@/lib/ocr/rows";
+
 export interface OcrProvider {
   extractText(input: { bytes: Buffer; mimeType: string; filename: string }): Promise<string>;
 }
@@ -25,17 +28,21 @@ export const ocrSpace: OcrProvider = {
     if (!apiKey) {
       throw new Error("OCR_SPACE_API_KEY is not set (or use OCR_PROVIDER=mock for development).");
     }
+    const image = await prepareForOcr(bytes, mimeType);
     const form = new FormData();
     form.append("language", "eng");
     form.append("OCREngine", "2");
     form.append("isTable", "true");
-    form.append("file", new Blob([new Uint8Array(bytes)], { type: mimeType }), filename);
+    form.append("isOverlayRequired", "true");
+    const name = image.mimeType === "image/jpeg" ? `${filename.replace(/\.[^.]*$/, "")}.jpg` : filename;
+    form.append("file", new Blob([new Uint8Array(image.bytes)], { type: image.mimeType }), name);
 
     const response = await fetch("https://api.ocr.space/parse/image", {
       method: "POST",
       headers: { apikey: apiKey },
       body: form,
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000)
     });
     if (!response.ok) {
       throw new Error(`OCR provider request failed with status ${response.status}`);
@@ -45,7 +52,8 @@ export const ocrSpace: OcrProvider = {
       const message = Array.isArray(payload.ErrorMessage) ? payload.ErrorMessage.join("; ") : payload.ErrorMessage;
       throw new Error(`OCR provider error: ${message ?? "unknown"}`);
     }
-    const text = String(payload?.ParsedResults?.[0]?.ParsedText ?? "").trim();
+    const result = payload?.ParsedResults?.[0];
+    const text = overlayToText(result?.TextOverlay?.Lines ?? []) || String(result?.ParsedText ?? "").trim();
     if (!text) throw new Error("OCR returned no text");
     return text;
   }

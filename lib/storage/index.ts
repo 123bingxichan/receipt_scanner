@@ -45,5 +45,5 @@ export function getStorage(): StorageAdapter {
   if (provider !== "local") {
     throw new Error(`STORAGE_PROVIDER "${provider}" is not implemented yet (only "local").`);
   }
-  return createLocalStorage(process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), ".uploads"));
+  return createLocalStorage(process.env.LOCAL_STORAGE_DIR || path.join(process.cwd(), ".uploads"));
 }
