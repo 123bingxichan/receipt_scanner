@@ -26,6 +26,7 @@ const necessity = z.enum(["necessary", "non_necessary", "unknown"]);
 
 export const itemSchema = z.object({
   name: z.string().trim().min(1).max(300),
+  productName: z.string().trim().max(200).optional(),
   quantityText: z.string().max(100).default(""),
   quantityGrams: z.number().int().nonnegative().optional(),
   lineTotalCents: z.number().int().min(0).max(100_000_000),

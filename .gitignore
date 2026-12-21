@@ -37,3 +37,6 @@ Thumbs.db
 # local uploads
 .uploads/
 tsconfig.tsbuildinfo
+
+# real receipt photos (sensitive; keep out of the repo)
+receipts/

@@ -23,10 +23,37 @@ describe("inferCategory", () => {
     expect(inferCategory("Mystery Item")).toBe("other");
   });
 
-  // Matching is by substring, so these currently misclassify ("steak" contains "tea",
-  // "eggplant" contains "egg"). Un-todo them when matching moves to whole words.
-  it.todo("does not label steak as a beverage");
-  it.todo("does not label eggplant as protein");
+  it("matches whole words, so steak is not tea and eggplant is not egg", () => {
+    expect(inferCategory("Ribeye Steak")).toBe("protein");
+    expect(inferCategory("Eggplant")).toBe("produce");
+  });
+
+  it.each([
+    ["MUSHROO", "produce"], // cut short at the receipt's column width
+    ["FAGE YGRT GRK", "dairy"], // vowels dropped
+    ["GUE WHT CORN TORTL", "pantry"],
+    ["GLDFSH XPLSV PIZZA", "junk_food"],
+    ["NATURAL BONE IN CKN THIG", "protein"]
+  ])("reads receipt shorthand %s as %s", (name, category) => {
+    expect(inferCategory(name)).toBe(category);
+  });
+
+  it.each([
+    ["Peanut Butter", "pantry"],
+    ["Coconut Milk", "pantry"],
+    ["Green Beans", "produce"],
+    ["NBC CHICKEN IN A B", "junk_food"],
+    ["COCA COLA CHERRY F", "beverage"],
+    ["HOL BUILT PUFF CANDY CAN", "junk_food"]
+  ])("prefers the longer phrase: %s is %s", (name, category) => {
+    expect(inferCategory(name)).toBe(category);
+  });
+
+  it("files fees, deposits and ready meals under other", () => {
+    expect(inferCategory("CRV SFTDK 12PK TAX")).toBe("other");
+    expect(inferCategory("BAG FEE.")).toBe("other");
+    expect(inferCategory("KIMBAP SPICY PORK WITH G")).toBe("other");
+  });
 });
 
 describe("inferNecessity", () => {
@@ -38,6 +65,12 @@ describe("inferNecessity", () => {
   it("marks snacks as non-necessary", () => {
     expect(inferNecessity("Doritos Nacho")).toBe("non_necessary");
     expect(inferNecessity("Cookies")).toBe("non_necessary");
+  });
+
+  it("marks sodas non-necessary and junk food over staples", () => {
+    expect(inferNecessity("CF DIET COKE")).toBe("non_necessary");
+    expect(inferNecessity("NBC CHICKEN IN A B")).toBe("non_necessary");
+    expect(inferNecessity("NATURAL BONE IN CKN THIG")).toBe("necessary");
   });
 
   it("is unknown otherwise", () => {
