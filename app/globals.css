@@ -1695,8 +1695,20 @@ button.list-row {
   .item-fields {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr);
   }
+  /* Beside cost and amount, the category's caption sits above its value like theirs. */
   .well-category {
     grid-column: auto;
+  }
+  .well-category > .well-label {
+    position: absolute;
+    top: 7px;
+    left: 42px;
+  }
+  .well-category select {
+    padding: 22px 32px 3px 42px;
+  }
+  .well-category > svg:last-child {
+    margin-left: auto;
   }
 }
 
