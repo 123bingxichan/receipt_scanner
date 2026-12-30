@@ -88,6 +88,26 @@ These parts could not be tested before the app was online, so check them now:
       are intended: they mean nobody gets in that way.
 - [ ] Open the address in a private window. It should ask you to sign in.
 
+Then check that nobody can go around the app. Do this on your computer, once you have scanned at least one receipt:
+
+- [ ] **A photo's address is no use to anyone else.** In the app, open **Receipts**, a receipt, then **View photo**.
+      Right-click the photo and copy its address. Open that in a private window. You should see "Sign in", not the
+      photo.
+- [ ] **The storage behind it is closed.** In Supabase, open **Storage > receipts** and note the folder and file name
+      of a photo. In a private window, open
+      `https://YOUR-PROJECT.supabase.co/storage/v1/object/public/receipts/FOLDER/FILE`. Any error is right. The photo
+      is not.
+- [ ] **The public key reads nothing.** In Supabase, open **Settings > API Keys** and copy the **publishable** key. It
+      starts with `sb_publishable_`. The app never uses it, but anyone could be holding it. In a terminal, run this with
+      your own project and key:
+
+      ```bash
+      curl.exe "https://YOUR-PROJECT.supabase.co/rest/v1/Receipt?select=id" -H "apikey: sb_publishable_..."
+      ```
+
+      An error, such as "permission denied", is right, and so is an empty `[]`. If you see a list of ids, stop using
+      the app and redeploy, which closes the tables again.
+
 ## Bring over the receipts from this computer
 
 After creating your account online:
@@ -177,14 +197,22 @@ Settings changed in Vercel only count after **Deployments > ... > Redeploy**.
 
 ## If something goes wrong
 
-| You see                                     | Do this                                                                                                    |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| The deploy fails                            | Open its log and read the last lines. A wrong `DATABASE_URL` is explained there in words.                  |
-| "Almost there"                              | Fix the listed settings in Vercel, then redeploy.                                                          |
-| "The database can't be reached"             | Check in Supabase whether the project is paused.                                                           |
-| Photos can't be saved                       | Check that `SUPABASE_SECRET_KEY` starts with `sb_secret_` and is from the same project.                    |
-| Scans fail online but work on this computer | OCR.space limits free use by internet address, and Vercel's are shared. Wait a day, or get their paid key. |
-| "This photo is too big"                     | Use Safari, or upload a screenshot of the photo.                                                           |
+| You see                                      | Do this                                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| The deploy fails                             | Open its log and read the last lines. A wrong `DATABASE_URL` is explained there in words.                  |
+| "Almost there"                               | Fix the listed settings in Vercel, then redeploy.                                                          |
+| "The database can't be reached"              | Check in Supabase whether the project is paused.                                                           |
+| Photos can't be saved                        | Check that `SUPABASE_SECRET_KEY` starts with `sb_secret_` and is from the same project.                    |
+| Scans fail online but work on this computer  | OCR.space limits free use by internet address, and Vercel's are shared. Wait a day, or get their paid key. |
+| "This photo is too big"                      | Use Safari, or upload a screenshot of the photo.                                                           |
+| "Too many attempts" when signing in          | Wait 15 minutes, or sign in on a device you have used before. See below.                                   |
+| "Too many attempts" when creating an account | Wait up to an hour. Someone tried 30 wrong invite codes. If it keeps happening, change the code.           |
+| No password link arrives                     | Look in spam. One person gets at most 5 an hour, and each works for an hour, so use one you already have.  |
+
+**Wrong passwords.** After 20 wrong passwords for one account, from anywhere, sign-in to it pauses for 15 minutes. A
+phone or computer that has signed in to that account before has 10 tries of its own, so someone guessing can't lock
+you out there. They could still keep you from signing in on a new device while they go on. Devices already signed in
+aren't affected.
 
 ## Extras you can add later
 

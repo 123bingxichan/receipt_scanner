@@ -15,7 +15,9 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - **Photos** are in a private bucket, reached only by the server, and served only to their owner.
 - **Uploads** are identified by content, limited in size and pixels before opening, and redrawn as a new JPEG. That
   drops location data and anything hidden in the file.
-- **Limits**, counted in the database: sign-in tries, invite codes, scans and price estimates.
+- **Limits**, counted in the database: sign-in tries, invite codes, password links, scans and price estimates. Password
+  links are limited per person as well as per internet address, and the answer doesn't say when that limit is reached.
+- **Input.** Text and numbers the database can't hold are refused (`lib/storable.ts`).
 - **The browser** runs only the app's own scripts (content security policy), and other sites can't frame the app or
   send changes to it. The service worker stores one offline page with its fonts, and never receipts.
 - **Unsaved review edits** stay in the browser so that a closed page or an expired session doesn't lose them. They are
@@ -29,8 +31,9 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - The owner, and anyone who gets into the Supabase, Vercel or GitHub account, can see everything. Receipts are not
   encrypted against them.
 - With an invite code instead of email, someone holding the code could register an approved address before its owner.
-- Twenty wrong passwords pause sign-in for that address for up to 15 minutes, for its owner too. Devices already
-  signed in keep working.
+- Twenty wrong passwords pause sign-in for that account for up to 15 minutes. A device that has signed in to it before
+  has 10 tries of its own, recognized by a cookie that gives no other access. On a new device its owner has to wait too.
+- Thirty wrong invite codes, from everyone together, pause all sign-ups for up to an hour.
 - There is no second factor.
 - If a session ends by itself, the unsaved edits stay in that browser until the next sign-in. Sign out on a shared
   device.
@@ -45,4 +48,6 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - In the browser, call the API through `lib/client/fetch.ts`. It sends an expired session to sign-in and back again.
 - Anything about receipts kept in the browser goes through `lib/client/drafts.ts`, so that signing out removes it.
 - Enable row level security in the migration that adds a table.
+- In a schema, use `text()` from `lib/storable.ts` instead of `z.string()` for anything saved or looked up, and give
+  numbers a maximum.
 - Don't trust OCR output without the person's review, and don't log it.
