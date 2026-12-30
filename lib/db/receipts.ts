@@ -48,6 +48,7 @@ export function createReceipt(
         create: extracted.items.map((i) => ({
           description: i.description,
           productName: i.productName ?? null,
+          shortName: i.shortName ?? null,
           quantityText: i.quantityText,
           quantityGrams: i.quantityGrams,
           totalCents: i.totalCents,
@@ -77,6 +78,7 @@ export async function updateReceipt(userId: string, id: string, update: ReceiptU
           create: update.items.map((i) => ({
             description: i.name,
             productName: i.productName || null,
+            shortName: i.shortName || null,
             quantityText: i.quantityText || null,
             quantityGrams: i.quantityGrams ?? null,
             totalCents: i.lineTotalCents,

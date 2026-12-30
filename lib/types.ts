@@ -14,8 +14,10 @@ export interface ReceiptItem {
   id: string;
   /** The text printed on the receipt. */
   name: string;
-  /** What the item really is, when it could be looked up. */
+  /** What the item really is, in full, when it could be looked up ("Natural bone-in chicken thighs"). */
   productName?: string;
+  /** The everyday name shown first ("Chicken thigh"). */
+  shortName?: string;
   quantityText: string;
   quantityGrams?: number;
   lineTotalCents: number;

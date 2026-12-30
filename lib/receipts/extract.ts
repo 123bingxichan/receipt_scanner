@@ -5,6 +5,8 @@ export interface ExtractedItem {
   description: string;
   /** What the item really is; filled in by the item lookup. */
   productName?: string | null;
+  /** Its everyday name; filled in by the item lookup. */
+  shortName?: string | null;
   quantityText: string | null;
   quantityGrams: number | null;
   totalCents: number;

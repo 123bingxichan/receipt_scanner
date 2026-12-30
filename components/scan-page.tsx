@@ -109,9 +109,10 @@ export function ScanPage() {
       await sendJson(`/api/receipts/${draft.id}`, "PATCH", {
         merchant: draft.merchant,
         purchasedAt: draft.purchasedAt,
-        items: items.map(({ name, productName, quantityText, quantityGrams, lineTotalCents, category, necessity }) => ({
+        items: items.map(({ name, productName, shortName, quantityText, quantityGrams, lineTotalCents, category, necessity }) => ({
           name,
           productName: productName?.trim() || undefined,
+          shortName: shortName?.trim() || undefined,
           quantityText,
           quantityGrams,
           lineTotalCents,

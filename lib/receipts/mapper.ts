@@ -4,6 +4,7 @@ export interface DbLineItem {
   id: string;
   description: string;
   productName?: string | null;
+  shortName?: string | null;
   totalCents: number | null;
   quantityText: string | null;
   quantityGrams: number | null;
@@ -27,6 +28,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
     id: li.id,
     name: li.description,
     productName: li.productName ?? undefined,
+    shortName: li.shortName ?? undefined,
     quantityText: li.quantityText ?? "",
     quantityGrams: li.quantityGrams ?? undefined,
     lineTotalCents: li.totalCents ?? 0,

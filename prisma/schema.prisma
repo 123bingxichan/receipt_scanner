@@ -53,6 +53,8 @@ model LineItem {
   description   String
   /// What the item really is, as looked up from its receipt text ("Oaxaca cheese" for "TALAVERA OAXACA").
   productName   String?
+  /// The everyday name shown first ("Chicken thigh" for "Natural bone-in chicken thighs").
+  shortName     String?
   quantity      Float?
   unitCents     Int?
   totalCents    Int?
