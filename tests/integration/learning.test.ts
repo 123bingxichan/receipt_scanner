@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import { pngFile } from "../helpers/photo";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
@@ -25,7 +26,7 @@ const json = (url: string, method: string, body?: unknown) =>
 async function scan(): Promise<ReceiptRecord> {
   const { POST } = await import("@/app/api/receipts/route");
   const form = new FormData();
-  form.append("file", new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], "r.png", { type: "image/png" }));
+  form.append("file", pngFile("r.png"));
   const response = await POST(new NextRequest("http://localhost/api/receipts", { method: "POST", body: form }));
   expect(response.status).toBe(201);
   return (await response.json()).receipt;
