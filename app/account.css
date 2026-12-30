@@ -134,10 +134,8 @@
 }
 
 .account-details summary {
-  padding: 12px 0;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 8px 0;
+  color: var(--ink);
 }
 
 .account-details .auth-form {

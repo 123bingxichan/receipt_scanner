@@ -2028,7 +2028,8 @@ details.raw {
   padding: 0;
 }
 
-details.raw summary {
+details.raw summary,
+.account-details summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2040,21 +2041,25 @@ details.raw summary {
   list-style: none;
 }
 
-details.raw summary::-webkit-details-marker {
+details.raw summary::-webkit-details-marker,
+.account-details summary::-webkit-details-marker {
   display: none;
 }
 
-details.raw summary::after {
+details.raw summary::after,
+.account-details summary::after {
   content: "";
+  flex: none;
   width: 8px;
   height: 8px;
-  margin-right: 4px;
+  margin: 0 4px 0 12px;
   border: solid var(--ink-3);
   border-width: 0 2px 2px 0;
   transform: translateY(-2px) rotate(45deg);
 }
 
-details.raw[open] summary::after {
+details.raw[open] summary::after,
+.account-details[open] summary::after {
   transform: translateY(2px) rotate(-135deg);
 }
 
