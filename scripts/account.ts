@@ -13,7 +13,8 @@ import { listAccounts, renameAccount, setPassword } from "@/lib/db/accounts";
 import { cloudSettings, localSettings, stop } from "./lib/settings";
 
 const args = process.argv.slice(2);
-const cloud = args.includes("--cloud");
+// Without the "--" in "npm run account -- list --cloud", npm keeps the option for itself and only says so here.
+const cloud = args.includes("--cloud") || process.env.npm_config_cloud === "true";
 const [command, ...emails] = args.filter((a) => a !== "--cloud");
 const settings = cloud ? cloudSettings() : localSettings();
 const prisma = new PrismaClient({ datasourceUrl: migrationDatabaseUrl(settings.DATABASE_URL, settings.DIRECT_URL), log: [] });

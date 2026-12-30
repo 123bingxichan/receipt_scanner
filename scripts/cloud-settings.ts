@@ -2,7 +2,7 @@
  * npm run cloud:settings
  *
  * First run: writes .env.vercel.local with everything the live app needs, leaving three values to fill in.
- * Later runs: checks those values against Supabase, before anything is deployed. Never prints a value.
+ * Later runs: checks those values against Supabase, before anything is deployed. Never prints a secret.
  */
 import { randomBytes, randomInt } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
@@ -73,7 +73,12 @@ async function check() {
   }
 
   process.env.ALLOWED_EMAILS = settings.ALLOWED_EMAILS ?? "";
-  if (!approvedEmails().size) problems.push("ALLOWED_EMAILS needs at least one email address.");
+  const emails = [...approvedEmails()];
+  if (!emails.length) problems.push("ALLOWED_EMAILS needs at least one email address.");
+  // Nobody could sign up with these: a quote pasted from a document, or "you@gmail" without the ".com".
+  for (const email of emails.filter((e) => !/^[\w.%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(e))) {
+    problems.push(`ALLOWED_EMAILS: ${email} isn't a complete email address. Type it again, with straight quotes around the whole line.`);
+  }
   if ((settings.AUTH_SECRET ?? "").length < 32) problems.push("AUTH_SECRET should be at least 32 characters.");
   for (const name of ["SIGNUP_INVITE_CODE", "OCR_SPACE_API_KEY", "GEMINI_API_KEY"]) if (!settings[name]) problems.push(`${name} is empty.`);
 
@@ -81,6 +86,7 @@ async function check() {
     console.error(`\nNot ready yet:\n${problems.map((p) => `  - ${p}`).join("\n")}\n\nFix ${CLOUD_FILE} and run this again.\n`);
     process.exitCode = 1;
   } else {
+    console.log(`\nThese people may create an account: ${emails.join(", ")}`);
     console.log(`\nAll good. Copy everything in ${CLOUD_FILE} and paste it into Vercel's Environment Variables.\n`);
   }
 }
