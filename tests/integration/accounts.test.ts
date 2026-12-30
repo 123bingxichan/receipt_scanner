@@ -400,6 +400,70 @@ run("accounts", () => {
     expect(away.status).toBe(403);
   });
 
+  describe("signing in with Google", () => {
+    /** Go through Google and back, with Google's part played by an answer that says who this is. */
+    async function signInWithGoogle(email: string) {
+      const start = await auth("sign-in/social", { body: { provider: "google", callbackURL: "/" } });
+      const state = new URL((await start.json()).url).searchParams.get("state");
+      const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      const person = { sub: `google-${email}`, email, email_verified: true, name: "", iss: "https://accounts.google.com", aud: "test-only" };
+      vi.stubGlobal("fetch", async (url: string | URL | Request) => {
+        const address = url instanceof Request ? url.url : String(url);
+        if (address !== "https://oauth2.googleapis.com/token") throw new Error(`Unexpected request to ${address}`);
+        return Response.json({ access_token: "a", token_type: "Bearer", expires_in: 3600, id_token: `${part({ alg: "RS256" })}.${part(person)}.x` });
+      });
+      return auth(`callback/google?code=c&state=${state}`, { method: "GET", cookie: cookiesOf(start) });
+    }
+    beforeEach(async () => {
+      vi.stubEnv("GOOGLE_CLIENT_ID", "test-only");
+      vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-only");
+      (await import("@/lib/auth/server")).resetAuth();
+    });
+
+    it("lets in an approved person, the first time and after", async () => {
+      const email = newEmail();
+      approve(email);
+      const id = await whoAmI(cookiesOf(await signInWithGoogle(email)));
+      expect(id).toBeTruthy();
+      expect(await whoAmI(cookiesOf(await signInWithGoogle(email)))).toBe(id);
+    });
+
+    it("gives no session to someone who was never approved, or no longer is", async () => {
+      const [stranger, removed] = [newEmail(), newEmail()];
+      approve(removed);
+      expect(await whoAmI(cookiesOf(await signInWithGoogle(removed)))).toBeTruthy();
+      approve(newEmail());
+      const prisma = await database();
+      const sessions = await prisma.session.count({ where: { user: { email: removed } } });
+      for (const email of [stranger, removed]) {
+        expect((await signInWithGoogle(email)).headers.getSetCookie().join()).not.toContain("session_token=");
+      }
+      expect(await prisma.session.count({ where: { user: { email: removed } } })).toBe(sessions);
+      expect(await prisma.user.count({ where: { email: stranger } })).toBe(0);
+    });
+  });
+
+  it("changes a password, signing out every other device, but not for someone who was removed", async () => {
+    const [email, removed] = [newEmail(), newEmail()];
+    approve(email, removed);
+    const [me, them] = [await join(email), await join(removed)];
+    const elsewhere = cookiesOf(await auth("sign-in/email", { body: { email, password: me.password } }));
+    const change = (person: { cookie: string; password: string }, newPassword: string) =>
+      auth("change-password", { cookie: person.cookie, body: { currentPassword: person.password, newPassword, revokeOtherSessions: true } });
+
+    const password = randomPassword();
+    const changed = await change(me, password);
+    expect(changed.status).toBe(200);
+    expect(await whoAmI(cookiesOf(changed))).toBeTruthy();
+    for (const old of [me.cookie, elsewhere]) expect(await whoAmI(old)).toBeNull();
+    expect((await auth("sign-in/email", { body: { email, password } })).status).toBe(200);
+
+    approve(email);
+    expect((await change(them, randomPassword())).status).toBe(401);
+    approve(email, removed);
+    expect((await auth("sign-in/email", { body: { email: removed, password: them.password } })).status).toBe(200);
+  });
+
   describe("two people", () => {
     /** Next.js passes the request even to handlers that don't declare it. */
     const get = (handler: unknown, url: string, cookie: string) =>

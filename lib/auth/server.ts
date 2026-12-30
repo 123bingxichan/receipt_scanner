@@ -226,6 +226,9 @@ function createAuth() {
         }
       })
     },
+    // These run inside the library's transactions, which hold a database connection. Using `prisma` here would wait
+    // for a second one, and enough requests doing that at once wait for each other until they fail. So look things
+    // up through the library, which uses the transaction's own connection.
     databaseHooks: {
       user: {
         create: {
@@ -237,10 +240,10 @@ function createAuth() {
       },
       session: {
         create: {
-          before: async (session) => {
-            const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true } });
-            // Not found: the account is being created in this same transaction, and passed the check above.
-            if (user && !isApproved(user.email)) {
+          // Someone taken off the list gets no new session, whichever way they came.
+          before: async (session, ctx) => {
+            const user = await ctx?.context.internalAdapter.findUserById(session.userId);
+            if (!user || !isApproved(user.email)) {
               throw new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
             }
           }
