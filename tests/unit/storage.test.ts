@@ -64,7 +64,7 @@ describe("getStorage", () => {
     expect((await createLocalStorage(root).read(key)).toString()).toBe("abc");
   });
 
-  it("rejects providers that are not implemented yet", () => {
+  it("rejects providers it does not know", () => {
     process.env.STORAGE_PROVIDER = "s3";
     expect(() => getStorage()).toThrow(/not implemented/);
   });

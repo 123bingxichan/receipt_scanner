@@ -8,15 +8,79 @@ datasource db {
 }
 
 model User {
-  id         String      @id @default(cuid())
-  email      String      @unique
-  name       String?
-  receipts   Receipt[]
-  expenses   Expense[]
-  recipes    Recipe[]
-  pantryUses PantryUse[]
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  id            String      @id @default(cuid())
+  email         String      @unique
+  /// Set once the person has opened a link sent to this address (or signed in with Google).
+  emailVerified Boolean     @default(false)
+  name          String?
+  image         String?
+  receipts      Receipt[]
+  expenses      Expense[]
+  recipes       Recipe[]
+  pantryUses    PantryUse[]
+  sessions      Session[]
+  accounts      Account[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+/// A signed-in device. Managed by Better Auth (lib/auth/server.ts), like Account and Verification.
+model Session {
+  id        String   @id
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// A way to sign in: "credential" holds the password's hash, "google" a linked Google account.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+/// Short-lived secrets: emailed links and Google sign-in handshakes.
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+/// Counts attempts and scans in fixed windows (lib/auth/limits.ts). In the database so that every
+/// server instance shares one count. Keys are hashed: no emails or IP addresses in here.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }
 
 model Receipt {
