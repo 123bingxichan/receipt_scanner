@@ -2,14 +2,26 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-/** Parse a JSON body, tolerating empty or non-JSON error responses. */
+/** fetch, with a message people can act on when there is no connection ("Load failed", says Safari). */
+export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error("Can't reach the app. Check your connection and try again.");
+  }
+}
+
+/** Parse a JSON body, tolerating empty or non-JSON error responses. A session that ended goes to sign-in. */
 export async function readJson<T = Record<string, unknown>>(res: Response): Promise<T & { error?: string }> {
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.location.replace(`/sign-in?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }
   return res.json().catch(() => ({}) as T & { error?: string });
 }
 
 /** Send JSON and return the parsed body, throwing the API's error message on failure. */
 export async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -29,7 +41,7 @@ export function useApi<T>(url: string | null) {
     if (!url) return;
     setLoading(true);
     try {
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       const body = await readJson<T>(res);
       if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
       setData(body);

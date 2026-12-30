@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { AlertIcon, CameraIcon, CloseIcon, PlusIcon, UploadIcon } from "@/components/icons";
 import { Card, PageHead } from "@/components/ui";
-import { readJson, sendJson } from "@/lib/client/fetch";
+import { apiFetch, readJson, sendJson } from "@/lib/client/fetch";
+import { shrinkPhoto } from "@/lib/client/photo";
 import { CATEGORIES, categoryColor, formatDateLong, formatUsd, pluralize } from "@/lib/format";
 import type { ItemCategory, ReceiptItem, ReceiptRecord } from "@/lib/types";
 
@@ -52,8 +53,8 @@ export function ScanPage() {
     setPhase({ kind: "scanning", file: file.name });
     try {
       const body = new FormData();
-      body.append("file", file);
-      const res = await fetch("/api/receipts", { method: "POST", body });
+      body.append("file", await shrinkPhoto(file));
+      const res = await apiFetch("/api/receipts", { method: "POST", body });
       const data = await readJson<{ receipt?: ReceiptRecord }>(res);
       if (!res.ok || !data.receipt) throw new Error(data.error ?? `Upload failed (${res.status})`);
       startReview(data.receipt);

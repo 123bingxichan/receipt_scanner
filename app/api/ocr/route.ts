@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withApiErrors } from "@/lib/api";
 import { getOcrProvider } from "@/lib/ocr";
 import { readUpload } from "@/lib/receipts/upload";
 
 export const runtime = "nodejs";
+export const maxDuration = 90;
 
 /** Stateless OCR preview: returns text without saving anything. */
-export async function POST(request: NextRequest) {
+export const POST = withApiErrors(async (request: NextRequest) => {
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) {
@@ -20,4 +22,4 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "OCR failed" }, { status: 502 });
   }
-}
+}, { limit: "scan" });

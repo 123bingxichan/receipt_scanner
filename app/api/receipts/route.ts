@@ -10,6 +10,8 @@ import { readUpload } from "@/lib/receipts/upload";
 import { getStorage } from "@/lib/storage";
 
 export const runtime = "nodejs";
+/** Reading a photo waits up to a minute for OCR, then for the item lookup. */
+export const maxDuration = 180;
 
 export const GET = withApiErrors(async (request: NextRequest) => {
   const userId = await getCurrentUserId();
@@ -61,4 +63,4 @@ export const POST = withApiErrors(async (request: NextRequest) => {
     await storage.remove(imageKey);
     throw error;
   }
-});
+}, { limit: "scan" });

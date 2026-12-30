@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AccountLink } from "@/components/account/account-link";
 import { BasketIcon, BookIcon, HomeIcon, ReceiptIcon, ScanIcon } from "@/components/icons";
 
 const LINKS = [
@@ -18,8 +19,11 @@ function isActive(pathname: string, href: string) {
 
 export function Nav() {
   const pathname = usePathname() ?? "/";
+  // Signed-out pages have nothing to navigate to.
+  if (/^\/(sign-in|sign-up|forgot-password|set-password)$/.test(pathname)) return null;
   return (
     <>
+      <AccountLink current={pathname === "/account"} />
       <aside className="sidebar">
         <Link href="/" className="brand">
           <span className="brand-mark">

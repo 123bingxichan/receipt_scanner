@@ -6,6 +6,7 @@ import { estimateRecipe } from "@/lib/recipes/estimate";
 import { firstIssue, recipeInput, toRecipeRecord } from "@/lib/recipes/validation";
 
 export const runtime = "nodejs";
+export const maxDuration = 90;
 
 export const GET = withApiErrors(async () => {
   const userId = await getCurrentUserId();
@@ -20,4 +21,4 @@ export const POST = withApiErrors(async (request: NextRequest) => {
   const estimate = await estimateRecipe(parsed.data.ingredientsText, await listPurchases(userId));
   const row = await createRecipe(userId, parsed.data, estimate);
   return NextResponse.json({ recipe: toRecipeRecord(row) }, { status: 201 });
-});
+}, { limit: "estimate" });

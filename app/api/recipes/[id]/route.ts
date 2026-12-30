@@ -6,6 +6,7 @@ import { estimateRecipe } from "@/lib/recipes/estimate";
 import { firstIssue, recipePatch, toRecipeRecord } from "@/lib/recipes/validation";
 
 export const runtime = "nodejs";
+export const maxDuration = 90;
 
 type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: "Recipe not found" }, { status: 404 });
@@ -30,7 +31,7 @@ export const PATCH = withApiErrors(async (request: NextRequest, { params }: Para
   const estimate = reprice ? await estimateRecipe(text, await listPurchases(userId)) : undefined;
   const row = await updateRecipe(userId, id, patch, estimate);
   return row ? NextResponse.json({ recipe: toRecipeRecord(row) }) : notFound();
-});
+}, { limit: "estimate" });
 
 export const DELETE = withApiErrors(async (_request: NextRequest, { params }: Params) => {
   const deleted = await deleteRecipe(await getCurrentUserId(), (await params).id);

@@ -1,0 +1,224 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { after } from "next/server";
+import {
+  appUrl,
+  authSecret,
+  emailConfigured,
+  googleConfigured,
+  isApproved,
+  MAX_PASSWORD,
+  MIN_PASSWORD,
+  normalizeEmail,
+  secureCookies,
+  signUpMode
+} from "@/lib/auth/config";
+import { passwordLinkEmail, sendEmail } from "@/lib/auth/email";
+import { clearLimit, consume, isOver } from "@/lib/auth/limits";
+import { prisma } from "@/lib/db/client";
+import { getStorage } from "@/lib/storage";
+
+const DAY = 86_400;
+const HOUR = 3_600;
+
+/** Failed sign-ins allowed per account, from anywhere, before a pause. Limits per address are in `rateLimit`. */
+const SIGN_IN_FAILURES = { max: 20, window: 900 };
+/** Wrong invite codes allowed, from everyone together, before a pause. */
+const WRONG_CODES = { max: 30, window: HOUR };
+
+const sameText = (a: string, b: string) => {
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(digest(a), digest(b));
+};
+
+/** One answer for every refused sign-up, so it doesn't tell which addresses are approved or registered. */
+const signUpRefused = () =>
+  new APIError("BAD_REQUEST", {
+    code: "SIGN_UP_REFUSED",
+    message: "That didn't work. Check the email address and invite code. If you already have an account, sign in instead."
+  });
+
+const tooMany = (seconds: number) =>
+  new APIError("TOO_MANY_REQUESTS", {
+    code: "TOO_MANY_ATTEMPTS",
+    message: `Too many attempts. Try again in ${Math.ceil(seconds / 60)} min.`
+  });
+
+function createAuth() {
+  return betterAuth({
+    appName: "Receipt Scan",
+    // No fixed baseURL: every address that reaches this app is trusted for requests from itself, and no other.
+    secret: authSecret(),
+    database: prismaAdapter(prisma, { provider: "postgresql", transaction: true }),
+    telemetry: { enabled: false },
+    logger: {
+      level: "error",
+      // Details can hold email addresses, so production logs only say what kind of problem it was.
+      log: (level, message, ...details) =>
+        process.env.NODE_ENV === "production"
+          ? console.error(`Sign-in ${level}:`, message.replace(/\S+@\S+/g, "(email)").slice(0, 200))
+          : console.error(`Sign-in ${level}:`, message, ...details)
+    },
+    onAPIError: { errorURL: "/sign-in" },
+
+    session: { expiresIn: 60 * DAY, updateAge: DAY },
+    account: { encryptOAuthTokens: true, accountLinking: { enabled: true, trustedProviders: [] } },
+    advanced: {
+      cookiePrefix: "receipt-scan",
+      useSecureCookies: secureCookies(),
+      disableCSRFCheck: false,
+      disableOriginCheck: false,
+      // Vercel sets this header itself and drops what the visitor sent.
+      ipAddress: { ipAddressHeaders: process.env.VERCEL ? ["x-vercel-forwarded-for", "x-forwarded-for"] : ["x-forwarded-for"] },
+      backgroundTasks: {
+        // Send emails after answering, so the answer takes as long whether or not there is one to send.
+        handler: (task) => {
+          const quiet = task.catch((error) => console.error("Sending email failed:", error instanceof Error ? error.message : "unknown"));
+          try {
+            after(() => quiet);
+          } catch {
+            void quiet;
+          }
+        }
+      }
+    },
+
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        "/sign-in/*": { window: 60, max: 10 },
+        "/sign-up/email": { window: 600, max: 10 },
+        "/request-password-reset": { window: 600, max: 5 },
+        "/reset-password": { window: 600, max: 10 },
+        "/change-password": { window: 600, max: 10 },
+        "/delete-user": { window: 600, max: 10 }
+      },
+      customStorage: {
+        get: async () => null,
+        set: async () => undefined,
+        consume: async (key, rule) => {
+          const { allowed, retryAfter } = await consume(`auth:${key}`, rule.max, rule.window);
+          return { allowed, retryAfter: allowed ? null : retryAfter };
+        }
+      }
+    },
+
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: MIN_PASSWORD,
+      maxPasswordLength: MAX_PASSWORD,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: HOUR,
+      ...(emailConfigured()
+        ? {
+            sendResetPassword: async ({ user, token }: { user: { id: string; email: string }; token: string }, request?: Request) => {
+              if (!isApproved(user.email)) return;
+              const site = appUrl(request ? new URL(request.url).origin : undefined);
+              const isNew = !(await prisma.account.findFirst({ where: { userId: user.id }, select: { id: true } }));
+              // After "#", so the token never reaches server logs.
+              await sendEmail(passwordLinkEmail(user.email, `${site}/set-password#token=${token}`, isNew));
+            },
+            onPasswordReset: async ({ user }: { user: { id: string } }) => {
+              await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+            }
+          }
+        : {})
+    },
+    socialProviders: googleConfigured()
+      ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!.trim(), clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(), prompt: "select_account" } }
+      : {},
+
+    user: {
+      deleteUser: {
+        enabled: true,
+        // Photos first: if that fails, the account stays and can be deleted again, leaving nothing behind.
+        beforeDelete: async (user) => {
+          const receipts = await prisma.receipt.findMany({ where: { userId: user.id }, select: { imageUrl: true } });
+          const storage = getStorage();
+          for (const { imageUrl } of receipts) await storage.remove(imageUrl);
+        }
+      }
+    },
+
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/email") {
+          const over = await isOver(`signin-failures:${normalizeEmail(String(ctx.body?.email ?? ""))}`, SIGN_IN_FAILURES.max);
+          if (!over.allowed) throw tooMany(over.retryAfter);
+        }
+
+        if (ctx.path === "/sign-up/email") {
+          const { inviteCode, ...body } = (ctx.body ?? {}) as Record<string, unknown>;
+          const expected = process.env.SIGNUP_INVITE_CODE?.trim();
+          if (signUpMode() !== "invite" || !expected) throw signUpRefused();
+          const over = await isOver("invite-codes:everyone", WRONG_CODES.max);
+          if (!over.allowed) throw tooMany(over.retryAfter);
+          if (!sameText(String(inviteCode ?? "").trim(), expected)) {
+            await consume("invite-codes:everyone", WRONG_CODES.max, WRONG_CODES.window);
+            throw signUpRefused();
+          }
+          const email = normalizeEmail(String(body.email ?? ""));
+          const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+          if (!isApproved(email) || taken) throw signUpRefused();
+          return { context: { ...ctx, body: { ...body, email, name: String(body.name ?? "").trim().slice(0, 100) } } };
+        }
+
+        // By email, signing up and resetting a password are the same request. An approved address without an
+        // account gets an empty one here; it has no password until the emailed link is opened.
+        if (ctx.path === "/request-password-reset" && signUpMode() === "email") {
+          const email = normalizeEmail(String(ctx.body?.email ?? ""));
+          if (isApproved(email)) {
+            await prisma.user.upsert({ where: { email }, update: {}, create: { email, name: "" } });
+          }
+        }
+
+        if (ctx.path === "/delete-user" && !ctx.body?.password && !googleConfigured()) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Enter your password." });
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email") return;
+        const key = `signin-failures:${normalizeEmail(String(ctx.body?.email ?? ""))}`;
+        if (ctx.context.newSession) await clearLimit(key);
+        else await consume(key, SIGN_IN_FAILURES.max, SIGN_IN_FAILURES.window);
+      })
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // The last word on who can join, whichever way they came (this is what covers Google).
+          before: async (user) => {
+            if (!isApproved(user.email)) throw signUpRefused();
+          }
+        }
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true } });
+            // Not found: the account is being created in this same transaction, and passed the check above.
+            if (user && !isApproved(user.email)) {
+              throw new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+let instance: ReturnType<typeof createAuth> | undefined;
+
+/** Made on first use rather than on import, so that building the app needs no secrets. */
+export function getAuth() {
+  return (instance ??= createAuth());
+}
+
+/** For tests, which change the settings between cases. */
+export function resetAuth() {
+  instance = undefined;
+}

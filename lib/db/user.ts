@@ -1,14 +1,14 @@
-import { prisma } from "@/lib/db/client";
+import { requestUserId } from "@/lib/auth/request-user";
+import { getSignedInUser, SignInRequiredError } from "@/lib/auth/session";
 
-// Placeholder until auth lands (roadmap phase 6): every request acts as one
-// local user. All queries still filter by userId so adding auth only means
-// replacing this function with a session lookup.
-export async function getCurrentUserId(): Promise<string> {
-  const email = process.env.DEFAULT_USER_EMAIL ?? "local@receipt-scan.dev";
-  const user = await prisma.user.upsert({
-    where: { email },
-    update: {},
-    create: { email, name: "Local User" }
-  });
+/**
+ * The signed-in user's id, which every query filters by. In API routes, withApiErrors (lib/api.ts) has
+ * already looked it up; elsewhere this reads the session. Throws when nobody is signed in.
+ */
+export async function getCurrentUserId(request?: Request): Promise<string> {
+  const known = requestUserId();
+  if (known) return known;
+  const user = await getSignedInUser(request);
+  if (!user) throw new SignInRequiredError();
   return user.id;
 }

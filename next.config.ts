@@ -1,13 +1,29 @@
 import type { NextConfig } from "next";
 
+const securityHeaders = [
+  // Browsers must use https for this address from now on. Covers this subdomain only.
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" }
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   // Carries its own WebAssembly decoder; load it as is instead of bundling it.
   serverExternalPackages: ["heic-decode"],
+  // The app serves no resized images, and the image optimizer is a large thing to leave open to everyone.
+  images: { unoptimized: true },
   eslint: {
     // CI runs lint via `npm run lint`; skip duplicate build-time lint step.
     ignoreDuringBuilds: true
-  }
+  },
+  headers: async () => [{ source: "/:path*", headers: securityHeaders }]
 };
 
 export default nextConfig;

@@ -1,0 +1,432 @@
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { pngFile } from "../helpers/photo";
+import { auth, cookiesOf, HOST, params, randomEmail, randomIp, randomPassword, siteRequest } from "../helpers/people";
+
+// Runs only when a real Postgres is available: RUN_DB_TESTS=1 npm test
+// Drives the real sign-in and API routes, with real sessions, as two people and an outsider.
+const run = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
+
+const INVITE = randomPassword();
+const emails: string[] = [];
+const newEmail = (name?: string) => {
+  const email = randomEmail(name);
+  emails.push(email);
+  return email;
+};
+const approve = (...list: string[]) => vi.stubEnv("ALLOWED_EMAILS", list.join(", "));
+
+async function database() {
+  return (await import("@/lib/db/client")).prisma;
+}
+
+let dir: string;
+let sent: Array<{ to: string[]; subject: string; text: string }>;
+
+run("accounts", () => {
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "rs-accounts-"));
+  });
+
+  beforeEach(async () => {
+    vi.stubEnv("LOCAL_NO_SIGN_IN", "off");
+    vi.stubEnv("RATE_LIMITS", "on");
+    vi.stubEnv("OCR_PROVIDER", "mock");
+    vi.stubEnv("STORAGE_PROVIDER", "local");
+    vi.stubEnv("LOCAL_STORAGE_DIR", dir);
+    vi.stubEnv("AUTH_SECRET", randomPassword().repeat(3));
+    vi.stubEnv("SIGNUP_INVITE_CODE", INVITE);
+    for (const name of ["RESEND_API_KEY", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) vi.stubEnv(name, "");
+    (await import("@/lib/auth/server")).resetAuth();
+    // Counters shared by everyone would carry over between runs of the tests.
+    await (await database()).rateLimit.deleteMany({});
+    sent = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    const prisma = await database();
+    await prisma.user.deleteMany({ where: { email: { in: emails } } });
+    await prisma.rateLimit.deleteMany({});
+    await prisma.$disconnect();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** Pretend to be Resend, keeping the emails. */
+  async function withEmail() {
+    vi.stubEnv("RESEND_API_KEY", "test-only");
+    vi.stubEnv("EMAIL_FROM", "Receipts <receipts@example.com>");
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url) !== "https://api.resend.com/emails") return real(url, init);
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "1" });
+    });
+    (await import("@/lib/auth/server")).resetAuth();
+  }
+
+  async function join(email: string, password = randomPassword()) {
+    const response = await auth("sign-up/email", { body: { email, password, name: "", inviteCode: INVITE } });
+    expect(response.status).toBe(200);
+    return { email, password, cookie: cookiesOf(response) };
+  }
+
+  const whoAmI = async (cookie: string) => {
+    const { getCurrentUserId } = await import("@/lib/db/user");
+    return getCurrentUserId(siteRequest("/api/receipts", "GET", { cookie })).catch(() => null);
+  };
+
+  describe("joining with an invite code", () => {
+    it("lets in an approved address with the code, then signs in and out", async () => {
+      const email = newEmail();
+      approve(email);
+      const { password, cookie } = await join(`  ${email.toUpperCase()} `.trim());
+      const id = await whoAmI(cookie);
+      expect(id).toBeTruthy();
+
+      const again = await auth("sign-in/email", { body: { email, password } });
+      expect(again.status).toBe(200);
+      const second = cookiesOf(again);
+      expect(await whoAmI(second)).toBe(id);
+
+      expect((await auth("sign-out", { cookie: second })).status).toBe(200);
+      expect(await whoAmI(second)).toBeNull();
+      expect(await whoAmI(cookie)).toBe(id);
+    });
+
+    it("answers the same for a wrong code, an unapproved address and a taken one", async () => {
+      const [approved, taken, outsider] = [newEmail(), newEmail(), newEmail()];
+      approve(approved, taken);
+      await join(taken);
+      const password = randomPassword();
+      const replies = [];
+      for (const body of [
+        { email: approved, password, name: "", inviteCode: "wrong" },
+        { email: approved, password, name: "" },
+        { email: outsider, password, name: "", inviteCode: INVITE },
+        { email: outsider, password, name: "", inviteCode: "wrong" },
+        { email: taken, password, name: "", inviteCode: INVITE }
+      ]) {
+        const response = await auth("sign-up/email", { body });
+        replies.push([response.status, await response.json(), response.headers.getSetCookie()]);
+      }
+      for (const reply of replies) expect(reply).toEqual(replies[0]);
+      expect(replies[0][0]).toBe(400);
+      expect(await (await database()).user.count({ where: { email: { in: [approved, outsider] } } })).toBe(0);
+    });
+
+    it("stops guessing of the code, from however many addresses", async () => {
+      const email = newEmail();
+      approve(email);
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) {
+        statuses.push((await auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode: `guess-${i}` } })).status);
+      }
+      expect(statuses.slice(0, 30).every((s) => s === 400)).toBe(true);
+      expect(statuses[30]).toBe(429);
+      // Even the right code has to wait now.
+      expect((await auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode: INVITE } })).status).toBe(429);
+    });
+
+    it("is closed without a code or email set up, and refuses short passwords", async () => {
+      const email = newEmail();
+      approve(email);
+      expect((await auth("sign-up/email", { body: { email, password: "short", name: "", inviteCode: INVITE } })).status).toBe(400);
+      vi.stubEnv("SIGNUP_INVITE_CODE", "");
+      for (const inviteCode of ["", undefined, INVITE]) {
+        expect((await auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode } })).status).toBe(400);
+      }
+      expect(await (await database()).user.count({ where: { email } })).toBe(0);
+    });
+  });
+
+  describe("joining and resetting by email", () => {
+    const tokenIn = (text: string) => text.match(/\/set-password#token=(\S+)/)![1];
+
+    it("sends a link to an approved address only, and answers the same for others", async () => {
+      await withEmail();
+      vi.stubEnv("APP_URL", `https://${HOST}`);
+      const [approved, outsider] = [newEmail(), newEmail()];
+      approve(approved);
+      const replies = [];
+      for (const email of [approved, outsider]) {
+        const response = await auth("request-password-reset", { body: { email }, headers: { host: "evil.example", origin: "https://evil.example" } });
+        replies.push([response.status, await response.json()]);
+      }
+      expect(replies[0]).toEqual(replies[1]);
+      expect(replies[0][0]).toBe(200);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].to).toEqual([approved]);
+      expect(sent[0].text).toContain(`https://${HOST}/set-password#token=`);
+      expect(await (await database()).user.count({ where: { email: outsider } })).toBe(0);
+
+      // The direct way in, without opening an email, is shut.
+      const direct = await auth("sign-up/email", { body: { email: approved, password: randomPassword(), name: "", inviteCode: INVITE } });
+      expect(direct.status).toBe(400);
+
+      const password = randomPassword();
+      const token = tokenIn(sent[0].text);
+      expect((await auth("reset-password", { body: { newPassword: password, token } })).status).toBe(200);
+      expect((await auth("reset-password", { body: { newPassword: randomPassword(), token } })).status).toBe(400);
+      const signedIn = await auth("sign-in/email", { body: { email: approved, password } });
+      expect(await whoAmI(cookiesOf(signedIn))).toBeTruthy();
+      expect((await (await database()).user.findUnique({ where: { email: approved } }))?.emailVerified).toBe(true);
+    });
+
+    it("signs every device out when the password is reset", async () => {
+      const email = newEmail();
+      approve(email);
+      const { cookie, password: old } = await join(email);
+      await withEmail();
+      await auth("request-password-reset", { body: { email } });
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      const password = randomPassword();
+      await auth("reset-password", { body: { newPassword: password, token: tokenIn(sent[0].text) } });
+      expect(await whoAmI(cookie)).toBeNull();
+      expect((await auth("sign-in/email", { body: { email, password: old } })).status).toBe(401);
+      expect((await auth("sign-in/email", { body: { email, password } })).status).toBe(200);
+    });
+  });
+
+  describe("signing in", () => {
+    it("answers the same for a wrong password, an unknown address and an unapproved one", async () => {
+      const [email, removed] = [newEmail(), newEmail()];
+      approve(email, removed);
+      await join(email);
+      const { password } = await join(removed);
+      approve(email);
+      const replies = [];
+      for (const body of [
+        { email, password: randomPassword() },
+        { email: randomEmail(), password: randomPassword() },
+        { email: removed, password }
+      ]) {
+        const response = await auth("sign-in/email", { body });
+        const { code, message } = await response.json();
+        replies.push([response.status, code, message, cookiesOf(response)]);
+      }
+      expect(replies[0][0]).toBe(401);
+      for (const reply of replies) expect(reply).toEqual(replies[0]);
+    });
+
+    it("pauses an account after 20 wrong passwords from anywhere, even for the right one", async () => {
+      const [email, other] = [newEmail(), newEmail()];
+      approve(email, other);
+      const { password } = await join(email);
+      const { password: otherPassword } = await join(other);
+      for (let i = 0; i < 20; i++) expect((await auth("sign-in/email", { body: { email, password: `wrong-${i}-guess` } })).status).toBe(401);
+      expect((await auth("sign-in/email", { body: { email, password } })).status).toBe(429);
+      expect((await auth("sign-in/email", { body: { email: other, password: otherPassword } })).status).toBe(200);
+    });
+
+    it("limits tries from one address across accounts", async () => {
+      const ip = randomIp();
+      const statuses = [];
+      for (let i = 0; i < 11; i++) statuses.push((await auth("sign-in/email", { ip, body: { email: randomEmail(), password: randomPassword() } })).status);
+      expect(statuses).toEqual([...Array(10).fill(401), 429]);
+    });
+
+    it("shuts a person out at once when their address leaves the list", async () => {
+      const email = newEmail();
+      approve(email);
+      const { cookie } = await join(email);
+      expect(await whoAmI(cookie)).toBeTruthy();
+      approve(randomEmail());
+      expect(await whoAmI(cookie)).toBeNull();
+    });
+
+    it("rejects changed, stolen-secret and expired cookies", async () => {
+      const email = newEmail();
+      approve(email);
+      const { cookie } = await join(email);
+      const [name, value] = cookie.split("; ").find((c) => c.includes("session_token"))!.split("=");
+      const [token] = decodeURIComponent(value).split(".");
+      expect(await whoAmI(`${name}=${token}`)).toBeNull();
+      expect(await whoAmI(`${name}=${encodeURIComponent(`${token}.AAAA`)}`)).toBeNull();
+      const prisma = await database();
+      await prisma.session.updateMany({ where: { token }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      expect(await whoAmI(cookie)).toBeNull();
+    });
+
+    it("sets a cookie scripts can't read and other sites can't send", async () => {
+      const email = newEmail();
+      approve(email);
+      const { password } = await join(email);
+      const response = await auth("sign-in/email", { body: { email, password } });
+      const session = response.headers.getSetCookie().find((c) => c.includes("session_token"))!;
+      expect(session).toMatch(/HttpOnly/i);
+      expect(session).toMatch(/SameSite=Lax/i);
+      expect(session).toMatch(/Path=\//i);
+    });
+  });
+
+  it("refuses sign-in requests from other sites, and parts of the library the app doesn't use", async () => {
+    const body = { email: randomEmail(), password: randomPassword() };
+    expect((await auth("sign-in/email", { body, headers: { origin: "https://evil.example" } })).status).toBe(403);
+    for (const path of ["update-user", "change-email", "list-sessions", "link-social", "sign-in/anonymous", "set-password", "../receipts"]) {
+      expect([path, (await auth(path)).status]).toEqual([path, 404]);
+    }
+    expect((await auth("list-sessions", { method: "GET" })).status).toBe(404);
+  });
+
+  it("keeps Google hidden until its keys are set", async () => {
+    const start = () => auth("sign-in/social", { body: { provider: "google", callbackURL: "/" } });
+    expect((await start()).status).toBe(404);
+    vi.stubEnv("GOOGLE_CLIENT_ID", "id.apps.googleusercontent.com");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-only");
+    (await import("@/lib/auth/server")).resetAuth();
+    const { url } = await (await start()).json();
+    expect(url).toMatch(/^https:\/\/accounts\.google\.com\//);
+    expect(new URL(url).searchParams.get("redirect_uri")).toBe(`https://${HOST}/api/auth/callback/google`);
+    const away = await auth("sign-in/social", { body: { provider: "google", callbackURL: "https://evil.example/" } });
+    expect(away.status).toBe(403);
+  });
+
+  describe("two people", () => {
+    async function pair() {
+      const [a, b] = [newEmail("anna"), newEmail("ben")];
+      approve(a, b);
+      return { anna: await join(a), ben: await join(b) };
+    }
+
+    async function scan(cookie: string) {
+      const { POST } = await import("@/app/api/receipts/route");
+      const form = new FormData();
+      form.append("file", pngFile());
+      return POST(siteRequest("/api/receipts", "POST", { cookie, body: form }));
+    }
+
+    it("can't see, change, approve, delete or open each other's receipts and photos", async () => {
+      const { anna, ben } = await pair();
+      const created = await scan(anna.cookie);
+      expect(created.status).toBe(201);
+      const { receipt } = await created.json();
+
+      const collection = await import("@/app/api/receipts/route");
+      const single = await import("@/app/api/receipts/[id]/route");
+      const approval = await import("@/app/api/receipts/[id]/approve/route");
+      const image = await import("@/app/api/receipts/[id]/image/route");
+      const as = (cookie: string, method: string, body?: unknown) => siteRequest(`/api/receipts/${receipt.id}`, method, { cookie, body });
+      const edit = { merchant: "Taken over", purchasedAt: "2026-10-03T12:00:00.000Z", items: [] };
+
+      const attempts = {
+        read: await single.GET(as(ben.cookie, "GET"), params(receipt.id)),
+        edit: await single.PATCH(as(ben.cookie, "PATCH", edit), params(receipt.id)),
+        remove: await single.DELETE(as(ben.cookie, "DELETE"), params(receipt.id)),
+        approve: await approval.POST(as(ben.cookie, "POST", {}), params(receipt.id)),
+        photo: await image.GET(as(ben.cookie, "GET"), params(receipt.id))
+      };
+      expect(Object.fromEntries(Object.entries(attempts).map(([k, r]) => [k, r.status]))).toEqual({
+        read: 404, edit: 404, remove: 404, approve: 404, photo: 404
+      });
+      const list = await collection.GET(siteRequest("/api/receipts", "GET", { cookie: ben.cookie }));
+      expect(JSON.stringify(await list.json())).not.toContain(receipt.id);
+
+      const photo = await image.GET(as(anna.cookie, "GET"), params(receipt.id));
+      expect([photo.status, photo.headers.get("content-type"), photo.headers.get("cache-control")]).toEqual([200, "image/jpeg", "private, no-store"]);
+      expect((await single.GET(as(anna.cookie, "GET"), params(receipt.id))).status).toBe(200);
+    });
+
+    it("can't see, change or delete each other's recipes and pantry", async () => {
+      const { anna, ben } = await pair();
+      const prisma = await database();
+      const annaId = (await whoAmI(anna.cookie))!;
+      const recipes = await import("@/app/api/recipes/route");
+      const recipe = await import("@/app/api/recipes/[id]/route");
+      const made = await recipes.POST(
+        siteRequest("/api/recipes", "POST", { cookie: anna.cookie, body: { name: "Secret soup", servings: 2, ingredientsText: "1 onion" } })
+      );
+      expect(made.status).toBe(201);
+      const { id } = (await made.json()).recipe;
+      const as = (method: string, body?: unknown) => siteRequest(`/api/recipes/${id}`, method, { cookie: ben.cookie, body });
+      expect((await recipe.GET(as("GET"), params(id))).status).toBe(404);
+      expect((await recipe.PATCH(as("PATCH", { name: "Mine" }), params(id))).status).toBe(404);
+      expect((await recipe.DELETE(as("DELETE"), params(id))).status).toBe(404);
+      expect((await prisma.recipe.findUnique({ where: { id } }))?.name).toBe("Secret soup");
+      expect((await prisma.recipe.findUnique({ where: { id } }))?.userId).toBe(annaId);
+
+      const listed = await recipes.GET(siteRequest("/api/recipes", "GET", { cookie: ben.cookie }));
+      expect(JSON.stringify(await listed.json())).not.toContain("Secret soup");
+    });
+
+    it("download only their own data", async () => {
+      const { anna, ben } = await pair();
+      await scan(anna.cookie);
+      const { GET } = await import("@/app/api/account/export/route");
+      const mine = await (await GET(siteRequest("/api/account/export", "GET", { cookie: anna.cookie }))).json();
+      const theirs = await (await GET(siteRequest("/api/account/export", "GET", { cookie: ben.cookie }))).json();
+      expect(mine.account.email).toBe(anna.email);
+      expect(mine.Receipt).toHaveLength(1);
+      expect(mine.Receipt[0].lineItems.length).toBeGreaterThan(0);
+      expect(JSON.stringify(mine)).not.toMatch(/"password"|"token"/i);
+      expect(theirs.Receipt).toHaveLength(0);
+    });
+
+    it("delete an account with its photos and nobody else's", async () => {
+      const { anna, ben } = await pair();
+      const [annaId, benId] = [(await whoAmI(anna.cookie))!, (await whoAmI(ben.cookie))!];
+      await scan(anna.cookie);
+      await scan(ben.cookie);
+      expect(await readdir(path.join(dir, annaId))).toHaveLength(1);
+
+      expect((await auth("delete-user", { cookie: anna.cookie })).status).toBe(400);
+      expect((await auth("delete-user", { cookie: anna.cookie, body: { password: randomPassword() } })).status).toBe(400);
+      expect(await whoAmI(anna.cookie)).toBe(annaId);
+
+      expect((await auth("delete-user", { cookie: anna.cookie, body: { password: anna.password } })).status).toBe(200);
+      const prisma = await database();
+      expect(await prisma.user.count({ where: { id: annaId } })).toBe(0);
+      expect(await prisma.receipt.count({ where: { userId: annaId } })).toBe(0);
+      expect(await prisma.session.count({ where: { userId: annaId } })).toBe(0);
+      expect(await readdir(path.join(dir, annaId))).toHaveLength(0);
+      expect(await prisma.receipt.count({ where: { userId: benId } })).toBe(1);
+      expect(await readdir(path.join(dir, benId))).toHaveLength(1);
+    });
+  });
+
+  describe("limits on scans", () => {
+    it("counts each person's scans, and not files that were never read", async () => {
+      vi.stubEnv("SCANS_PER_DAY", "2");
+      const email = newEmail();
+      approve(email);
+      const { cookie } = await join(email);
+      const { POST } = await import("@/app/api/receipts/route");
+      const send = (file: File) => {
+        const body = new FormData();
+        body.append("file", file);
+        return POST(siteRequest("/api/receipts", "POST", { cookie, body }));
+      };
+      expect((await send(new File(["not a photo"], "x.png", { type: "image/png" }))).status).toBe(400);
+      expect((await send(pngFile())).status).toBe(201);
+      expect((await send(pngFile())).status).toBe(201);
+      const refused = await send(pngFile());
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(80_000);
+      expect((await refused.json()).error).toMatch(/today's limit/);
+    });
+
+    it("lets exactly the allowed number through when they all arrive at once", async () => {
+      const { consume } = await import("@/lib/auth/limits");
+      const key = `burst:${randomPassword()}`;
+      const results = await Promise.all(Array.from({ length: 25 }, () => consume(key, 7, 60)));
+      expect(results.filter((r) => r.allowed)).toHaveLength(7);
+    });
+
+    it("stores no addresses in the counters", async () => {
+      const email = newEmail();
+      approve(email);
+      await auth("sign-in/email", { ip: "10.9.8.7", body: { email, password: randomPassword() } });
+      const rows = JSON.stringify(await (await database()).rateLimit.findMany());
+      expect(rows).toContain("signin-failures:");
+      expect(rows).not.toContain(email);
+      expect(rows).not.toContain("10.9.8.7");
+    });
+  });
+});
