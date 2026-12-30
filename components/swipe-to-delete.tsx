@@ -38,20 +38,25 @@ export function SwipeToDelete({ id, label, open, peek = false, onOpenChange, onD
   useEffect(() => {
     const el = root.current;
     if (!peek || !el || reducedMotion() || hasMouse()) return;
-    el.dataset.peek = "true";
-    const slide = card.current!.animate(
-      [
-        { transform: "none", easing: "cubic-bezier(.2,.8,.2,1)" },
-        { transform: "translateX(-58px)", offset: 0.4 },
-        { transform: "translateX(-58px)", offset: 0.6, easing: "cubic-bezier(.4,0,.2,1)" },
-        { transform: "none" }
-      ],
-      { duration: 1300, delay: 600 }
-    );
+    // The button shows only from the moment the card starts to move.
+    let slide: Animation | undefined;
     const done = () => delete el.dataset.peek;
-    slide.onfinish = done;
+    const timer = setTimeout(() => {
+      el.dataset.peek = "true";
+      slide = card.current!.animate(
+        [
+          { transform: "none", easing: "cubic-bezier(.2,.8,.2,1)" },
+          { transform: "translateX(-58px)", offset: 0.4 },
+          { transform: "translateX(-58px)", offset: 0.6, easing: "cubic-bezier(.4,0,.2,1)" },
+          { transform: "none" }
+        ],
+        1300
+      );
+      slide.onfinish = done;
+    }, 600);
     return () => {
-      slide.cancel();
+      clearTimeout(timer);
+      slide?.cancel();
       done();
     };
   }, [peek]);

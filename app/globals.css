@@ -1368,7 +1368,15 @@ button.list-row {
 }
 
 .main:has(.review) {
+  display: grid;
+  min-height: 100dvh;
   padding-bottom: 0;
+}
+
+/* The third row takes any spare height, so the save bar sits at the bottom even with one item. */
+.review {
+  width: 100%;
+  grid-template-rows: auto auto 1fr auto;
 }
 
 .review-head {
@@ -1456,6 +1464,11 @@ button.list-row {
   font-weight: 700;
   min-height: 26px;
   text-align: left;
+}
+
+.review-date-note {
+  font-size: 14px;
+  color: var(--ink-2);
 }
 
 .review-date input::-webkit-date-and-time-value {
@@ -1762,15 +1775,16 @@ button.list-row {
 
 .swipe-behind {
   position: absolute;
-  inset: 0 0 0 auto;
+  /* A pixel smaller than the card on every side, so none of it can show around the card's corners. */
+  inset: 1px 1px 1px auto;
   display: grid;
   place-content: center;
   border: 0;
-  border-radius: var(--r-card);
+  border-radius: calc(var(--r-card) - 1px);
   background: #d92d20;
   color: #ffffff;
   cursor: pointer;
-  /* Out of sight once the card is back over it, or its color would show around the card's corners. */
+  /* And out of sight altogether once the card is back over it. */
   visibility: hidden;
   transition: visibility 0s 0.28s;
 }
@@ -2048,6 +2062,7 @@ details.raw pre {
 @media (min-width: 1100px) {
   .review {
     grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto 1fr auto;
     column-gap: 20px;
   }
   .review-head,
