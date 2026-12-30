@@ -44,6 +44,7 @@ function cleanLines(fullText: string): string[] {
           .replace(/(\d),\s?(\d{2})(?!\d)/g, "$1.$2") // 1,59 or 1, 59 -> 1.59
           .replace(/^(\d{1,3}):(\d{2})(?=\s?[B-OQ-Z]$)/, column ? "$1.$2" : "$&") // 10:11 F -> 10.11 F (not a time)
           .replace(/(^|[\s$])[OD][OU]?\.(\d{2})\b/g, "$10.$2") // O.99, DU.99 -> 0.99
+          .replace(/^[^\s\d]?\s?[ODU]\.(\d{2})(?=$|\s?[A-Z]$)/, column ? "0.$1" : "$&") // a price column's BU.99 is $0.99
       );
       // Text to the right of the price is background clutter in the photo, not part of the receipt.
       const price = cells.map((cell) => PRICE_AT_END.test(cell)).lastIndexOf(true);

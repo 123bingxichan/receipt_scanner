@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CategoryIcon } from "@/components/icons";
+import { AlertIcon, CategoryIcon } from "@/components/icons";
 import { categoryLabel, formatDate } from "@/lib/format";
 import type { ItemCategory } from "@/lib/types";
 
@@ -117,6 +117,23 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: stri
       {icon ? <div className="icon-tile">{icon}</div> : null}
       <h3>{title}</h3>
       {children}
+    </div>
+  );
+}
+
+/** A page whose data didn't arrive. Says so, instead of looking as if there were nothing in it. */
+export function LoadFailed({ title, what, error, onRetry }: { title: string; what: string; error: string; onRetry: () => void }) {
+  return (
+    <div className="page">
+      <PageHead title={title} />
+      <Card>
+        <Empty icon={<AlertIcon />} title={`Couldn't load your ${what}`}>
+          <p role="alert">{error}</p>
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            Try again
+          </button>
+        </Empty>
+      </Card>
     </div>
   );
 }

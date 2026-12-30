@@ -26,13 +26,15 @@ export async function enrichReceipt(receipt: ExtractedReceipt): Promise<Extracte
       // means nothing for loose produce.
       const size =
         item.quantityText || (found.source === "openfoodfacts" && category === "produce") ? null : found.size;
-      // Otherwise show Gemini's rough guess ("~20 small tortillas"), marked with "~" as an estimate.
-      const guess = !item.quantityText && !size && found.guess ? `~${found.guess}` : null;
+      // Anything the receipt doesn't say is marked with "~" as an estimate: a looked-up package size (the same
+      // salami came back as 4 oz, then 3.5 oz) or, without one, Gemini's rough guess ("~20 small tortillas").
+      const lookedUp = item.quantityText ? null : (size ?? found.guess);
+      const amount = lookedUp && !isPrinted(lookedUp, item.description) ? `~${lookedUp}` : lookedUp;
       return {
         ...item,
         productName: found.productName,
         shortName: found.shortName,
-        quantityText: size ?? guess ?? item.quantityText,
+        quantityText: amount ?? item.quantityText,
         quantityGrams: item.quantityGrams ?? (size ? sizeToGrams(size) : null) ?? found.grams ?? null,
         category,
         lookupCategory: found.source === "gemini" ? found.category : null,
@@ -40,4 +42,11 @@ export async function enrichReceipt(receipt: ExtractedReceipt): Promise<Extracte
       };
     })
   };
+}
+
+/** Whether the receipt line gives this amount itself: "8 oz" for "CHOBANI 8OZ", but not for "TALAVERA OAXACA". */
+function isPrinted(amount: string, line: string): boolean {
+  const [, number, unit] = amount.match(/(\d+(?:\.\d+)?)\s*([a-z])/i) ?? [];
+  if (!number) return false;
+  return new RegExp(`(?<![\\d.])${number.replace(".", "\\.")}[\\s-]*${unit}`, "i").test(line);
 }

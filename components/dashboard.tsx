@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CategoryBars, ColumnChart, type Column } from "@/components/charts";
 import { ChevronIcon, ReceiptIcon } from "@/components/icons";
-import { Card, DayTile, Empty, Loading, PageHead, Segmented, Stat } from "@/components/ui";
+import { Card, DayTile, Empty, LoadFailed, Loading, PageHead, Segmented, Stat } from "@/components/ui";
 import { useApi } from "@/lib/client/fetch";
 import { categoryLabel, formatDate, formatUsd, pluralize, topCategories, wallNow, withPurchaseTime } from "@/lib/format";
 import type { RecipeRecord } from "@/lib/recipes/validation";
@@ -120,6 +120,9 @@ export function Dashboard() {
   }, [receipts, range, grain]);
 
   if (receiptsApi.loading && !receiptsApi.data) return <Loading />;
+  if (receiptsApi.error && !receiptsApi.data) {
+    return <LoadFailed title="Dashboard" what="spending" error={receiptsApi.error} onRetry={receiptsApi.reload} />;
+  }
 
   const recipes = recipesApi.data?.recipes ?? [];
   const delta = view.previous === null ? null : view.total - view.previous;

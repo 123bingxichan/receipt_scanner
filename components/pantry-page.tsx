@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { BasketIcon, SearchIcon } from "@/components/icons";
-import { Card, CategoryTag, Empty, Loading, PageHead, Segmented } from "@/components/ui";
+import { Card, CategoryTag, Empty, LoadFailed, Loading, PageHead, Segmented } from "@/components/ui";
 import { sendJson, useApi } from "@/lib/client/fetch";
 import { CATEGORIES, categoryColor, formatDate, formatDateLong, formatUsd, pluralize, wallNow } from "@/lib/format";
 import {
@@ -132,6 +132,7 @@ export function PantryPage() {
     act(() => sendJson(`/api/pantry/uses/${use.id}`, "DELETE"));
 
   if (loading && !data) return <Loading />;
+  if (error && !data) return <LoadFailed title="Pantry" what="pantry" error={error} onRetry={reload} />;
 
   return (
     <div className="page">

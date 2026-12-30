@@ -260,7 +260,7 @@ describe("enrichReceipt", () => {
       productName: "Talavera Oaxaca cheese",
       shortName: "Oaxaca cheese",
       lookupCategory: "dairy",
-      quantityText: "8 oz",
+      quantityText: "~8 oz",
       quantityGrams: 227,
       category: "dairy"
     });
@@ -282,8 +282,26 @@ describe("enrichReceipt", () => {
     const { items } = await enrichReceipt(extractReceipt("Store\nGUE WHT CORN TORTL\t1.99\nTALAVERA OAXACA\t6.99"));
 
     expect(items[0]).toMatchObject({ quantityText: "~20 small tortillas", quantityGrams: 450 });
-    // An exact package size beats the guess.
-    expect(items[1]).toMatchObject({ quantityText: "8 oz", quantityGrams: 227 });
+    // A package size beats the guess, but the receipt doesn't say it either.
+    expect(items[1]).toMatchObject({ quantityText: "~8 oz", quantityGrams: 227 });
+  });
+
+  it("leaves out the ~ only when the receipt line itself gives the amount", async () => {
+    const lines = [
+      ["CHOBANI PLAIN 32OZ", "32 oz", "32 oz"],
+      ["LAYS 7.75 OZ", "7.75 oz", "7.75 oz"],
+      ["LACROIX LIME 12PK", "12 pack", "12 pack"],
+      ["GENOA SALAMI", "4 oz", "~4 oz"],
+      ["7UP", "7 oz", "~7 oz"],
+      ["CHOBANI PLAIN 132OZ", "32 oz", "~32 oz"]
+    ];
+    const answer = lines.map(([, size], i) => ({ i, product: "Something", size, category: "other" }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(geminiReply(JSON.stringify(answer))));
+    const items = lines.map(([description]) => ({ ...extractReceipt("Store\nTHING\t1.99").items[0], description, quantityText: null }));
+
+    const enriched = await enrichReceipt({ ...extractReceipt("Store\nTHING\t1.99"), items });
+
+    expect(enriched.items.map((i) => i.quantityText)).toEqual(lines.map(([, , shown]) => shown));
   });
 
   it("lets a database match fill in only items the keyword rules called other", async () => {
