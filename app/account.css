@@ -99,7 +99,7 @@
 }
 
 .auth-footer a {
-  padding: 8px 0;
+  padding: 12px 0;
 }
 
 .auth-problems,
@@ -116,7 +116,8 @@
   vertical-align: -2px;
 }
 
-.account-page {
+/* Lines up with the other pages; only the cards are narrower, for reading. */
+.account-page > .card {
   max-width: 640px;
 }
 

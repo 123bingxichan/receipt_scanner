@@ -1,6 +1,6 @@
 // Shows a friendly page when the installed app is opened without a connection. Nothing else: it stores
 // that one page with its two fonts, and never receipts, photos, other pages or API replies.
-const CACHE = "offline-v2";
+const CACHE = "offline-v3";
 const OFFLINE = "/offline.html";
 const FONTS = ["/fonts/red-hat-display.woff2", "/fonts/red-hat-text.woff2"];
 

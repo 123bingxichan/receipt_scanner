@@ -36,7 +36,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
       title="Sign in"
       footer={
         <>
-          {mode === "email" ? <Link href="/forgot-password">Forgot your password?</Link> : null}
+          <Link href="/forgot-password">Forgot your password?</Link>
           {mode === "closed" ? null : <Link href="/sign-up">Create an account</Link>}
         </>
       }

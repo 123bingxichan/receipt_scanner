@@ -18,9 +18,12 @@ export function SetPasswordForm({ minPassword }: { minPassword: number }) {
   if (token === null) return null;
   if (!token) {
     return (
-      <p className="auth-note">
-        This page only works from the link in your email. <Link href="/forgot-password">Ask for a new link</Link>
-      </p>
+      <>
+        <p className="auth-sub">This page only works from the link in your email.</p>
+        <Link href="/forgot-password" className="btn btn-lg btn-primary auth-submit">
+          Ask for a new link
+        </Link>
+      </>
     );
   }
   return (
