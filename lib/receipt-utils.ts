@@ -39,7 +39,9 @@ export function receiptToCsv(receipts: ReceiptRecord[]): string {
   const escaped = [headers, ...rows].map((row) =>
     row
       .map((value) => {
-        const safe = String(value ?? "");
+        // Spreadsheets run cells that start with these as formulas, and receipt text can say anything.
+        const text = String(value ?? "");
+        const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
         return /[",\r\n]/.test(safe) ? `"${safe.replaceAll("\"", "\"\"")}"` : safe;
       })
       .join(",")

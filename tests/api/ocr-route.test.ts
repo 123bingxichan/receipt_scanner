@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db/user", () => ({ getCurrentUserId: vi.fn(async () => "u1") }));
+
 import { POST } from "@/app/api/ocr/route";
+import { pngFile as png } from "../helpers/photo";
 
 const saved = { provider: process.env.OCR_PROVIDER, key: process.env.OCR_SPACE_API_KEY };
 
@@ -23,8 +27,6 @@ function request(file?: File) {
   if (file) form.append("file", file);
   return new NextRequest("http://localhost/api/ocr", { method: "POST", body: form });
 }
-
-const png = () => new File([new Uint8Array([137, 80, 78, 71])], "r.png", { type: "image/png" });
 
 describe("POST /api/ocr", () => {
   it("returns the OCR text and its non-empty lines", async () => {

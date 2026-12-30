@@ -1,5 +1,5 @@
-import { heicToJpeg } from "@/lib/ocr/image";
-import { validateUpload } from "@/lib/receipts/validation";
+import { cleanPhoto } from "@/lib/ocr/image";
+import { MAX_UPLOAD_BYTES, validateUpload } from "@/lib/receipts/validation";
 
 const HEIC_BRANDS = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"];
 
@@ -16,15 +16,16 @@ export function imageTypeOf(bytes: Buffer): string | null {
   return null;
 }
 
-/** Check an uploaded photo and return it ready to store and read; HEIC becomes JPEG so browsers can show it. */
+/** Check an uploaded photo and return it ready to store and read: always an upright JPEG with no hidden details. */
 export async function readUpload(file: File): Promise<{ bytes: Buffer; mimeType: string } | { error: string }> {
+  // Before reading it into memory.
+  if (file.size > MAX_UPLOAD_BYTES) return { error: validateUpload({ type: "image/jpeg", size: file.size })! };
   const bytes = Buffer.from(await file.arrayBuffer());
   const type = imageTypeOf(bytes) ?? "";
   const invalid = validateUpload({ type, size: file.size });
   if (invalid) return { error: invalid };
-  if (type !== "image/heic") return { bytes, mimeType: type };
   try {
-    return { bytes: await heicToJpeg(bytes), mimeType: "image/jpeg" };
+    return { bytes: await cleanPhoto(bytes, type), mimeType: "image/jpeg" };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "This photo could not be read." };
   }

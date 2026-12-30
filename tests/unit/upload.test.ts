@@ -4,8 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageTypeOf, readUpload } from "@/lib/receipts/upload";
 import { MAX_UPLOAD_BYTES } from "@/lib/receipts/validation";
 
-vi.mock("heic-decode", () => ({ default: vi.fn() }));
-afterEach(() => vi.mocked(decodeHeic).mockReset());
+vi.mock("heic-decode", () => ({ default: { all: vi.fn() } }));
+afterEach(() => vi.mocked(decodeHeic.all).mockReset());
+
+/** What heic-decode gives back for a photo of this size. */
+function heicOf(width: number, height: number) {
+  const decode = vi.fn(async () => ({ width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) }));
+  const images = Object.assign([{ width, height, decode }], { dispose: vi.fn() });
+  vi.mocked(decodeHeic.all).mockResolvedValue(images);
+  return { decode, dispose: images.dispose };
+}
 
 const jpeg = () => sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).jpeg().toBuffer();
 const heic = Buffer.from("\0\0\0\x2cftypheic\0\0\0\0mif1MiHB", "latin1");
@@ -25,21 +33,54 @@ describe("imageTypeOf", () => {
 
 describe("readUpload", () => {
   it.each(["", "application/octet-stream", "image/heif"])("turns an iPhone photo labelled %j into a JPEG", async (type) => {
-    vi.mocked(decodeHeic).mockResolvedValue({ width: 2, height: 3, data: new Uint8ClampedArray(2 * 3 * 4).fill(255) });
+    const { dispose } = heicOf(2, 3);
     const upload = await readUpload(file(heic, "IMG_0192.HEIC", type));
     if ("error" in upload) throw new Error(upload.error);
     expect(upload.mimeType).toBe("image/jpeg");
     expect(await sharp(upload.bytes).metadata()).toMatchObject({ format: "jpeg", width: 2, height: 3 });
+    expect(dispose).toHaveBeenCalled();
   });
 
-  it("keeps other photos as they are, whatever they are called", async () => {
-    const bytes = await jpeg();
-    expect(await readUpload(file(bytes, "receipt.heic", "image/heic"))).toEqual({ bytes, mimeType: "image/jpeg" });
-    expect(decodeHeic).not.toHaveBeenCalled();
+  it("goes by what the file is, whatever it is called", async () => {
+    const upload = await readUpload(file(await jpeg(), "receipt.heic", "image/heic"));
+    expect(upload).toMatchObject({ mimeType: "image/jpeg" });
+    expect(decodeHeic.all).not.toHaveBeenCalled();
+  });
+
+  it("drops the place and phone a photo was taken with, and turns it upright", async () => {
+    const photo = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#fff" } })
+      .withExif({ IFD0: { Make: "Apple", Model: "iPhone" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 52/1 0/1" } })
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    const upload = await readUpload(file(photo, "r.jpg"));
+    if ("error" in upload) throw new Error(upload.error);
+    const kept = await sharp(upload.bytes).metadata();
+    expect([kept.width, kept.height]).toEqual([20, 40]);
+    expect(kept.exif).toBeUndefined();
+    expect(upload.bytes.includes("iPhone")).toBe(false);
+  });
+
+  it("drops anything hidden after the photo", async () => {
+    const upload = await readUpload(file(Buffer.concat([await jpeg(), Buffer.from("<script>alert(1)</script>")]), "r.jpg"));
+    if ("error" in upload) throw new Error(upload.error);
+    expect(upload.bytes.includes("<script>")).toBe(false);
+  });
+
+  it("refuses small files that claim to be enormous pictures, without opening them", async () => {
+    // A PNG whose header says 30,000 x 30,000.
+    const bomb = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).png().toBuffer();
+    bomb.writeUInt32BE(30_000, 16);
+    bomb.writeUInt32BE(30_000, 20);
+    expect(await readUpload(file(bomb, "bomb.png"))).toEqual({ error: expect.any(String) });
+    const { decode, dispose } = heicOf(100_000, 100_000);
+    expect(await readUpload(file(heic, "bomb.heic"))).toEqual({ error: expect.stringMatching(/too large to open/) });
+    expect(decode).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalled();
   });
 
   it("explains what is wrong with a file it can't use", async () => {
-    vi.mocked(decodeHeic).mockRejectedValue(new Error("HEIF image not found"));
+    vi.mocked(decodeHeic.all).mockRejectedValue(new Error("HEIF image not found"));
     expect(await readUpload(file(heic, "broken.heic"))).toEqual({ error: expect.stringMatching(/HEIC photo could not be read/) });
     expect(await readUpload(file(Buffer.from("%PDF"), "r.jpg", "image/jpeg"))).toEqual({ error: expect.stringMatching(/Unsupported/) });
     expect(await readUpload(file(Buffer.alloc(0), "r.jpg", "image/jpeg"))).toEqual({ error: "File is empty." });

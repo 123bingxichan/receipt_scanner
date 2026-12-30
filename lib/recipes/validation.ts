@@ -11,7 +11,8 @@ export const recipeInput = z.object({
   name: z.string().trim().min(1, "Give the recipe a name").max(120),
   servings: z.number().int().min(1).max(1000),
   ingredientsText,
-  sourceUrl: z.string().trim().url().max(500).nullable().optional()
+  // Shown as a link, so only web addresses: not javascript: or data:.
+  sourceUrl: z.string().trim().url().regex(/^https?:\/\//i, "Use a link that starts with https://").max(500).nullable().optional()
 });
 
 export const recipePatch = recipeInput.partial().extend({
