@@ -30,13 +30,22 @@ describe("API routes", () => {
     expect(files).toEqual(expect.arrayContaining([...PUBLIC_ROUTES, "app/api/receipts/route.ts", "app/api/receipts/[id]/image/route.ts"]));
   });
 
+  const cookie = "receipt-scan.session_token=made-up.signature; __Secure-receipt-scan.session_token=made-up.signature";
+  const madeUp: Array<Record<string, string>> = [{}, { cookie }];
+  const foreign: Array<Record<string, string>> = [
+    { origin: "https://evil.example" },
+    { origin: "https://other.example.com" },
+    { origin: "null" },
+    { "sec-fetch-site": "same-site" }
+  ];
+
   describe.each(files.filter((f) => !PUBLIC_ROUTES.includes(f)))("%s", (file) => {
     it("answers 401 to every method without a session, before looking at the request", async () => {
       const route = await importFile(file);
       const methods = METHODS.filter((m) => m in route);
       expect(methods.length).toBeGreaterThan(0);
       for (const method of methods) {
-        for (const headers of [{}, { cookie: "receipt-scan.session_token=made-up.signature; __Secure-receipt-scan.session_token=made-up.signature" }]) {
+        for (const headers of madeUp) {
           const response = await (route[method] as Handler)(request(urlOf(file), method, headers), context);
           expect([method, response.status]).toEqual([method, 401]);
           expect(await response.json()).toEqual({ error: "Sign in to continue." });
@@ -48,8 +57,8 @@ describe("API routes", () => {
     it("refuses changes sent from other websites", async () => {
       const route = await importFile(file);
       for (const method of METHODS.filter((m) => m in route && m !== "GET")) {
-        for (const headers of [{ origin: "https://evil.example" }, { origin: "https://other.example.com" }, { origin: "null" }, { "sec-fetch-site": "same-site" }]) {
-          const response = await (route[method] as Handler)(request(urlOf(file), method, headers as Record<string, string>), context);
+        for (const headers of foreign) {
+          const response = await (route[method] as Handler)(request(urlOf(file), method, headers), context);
           expect([method, response.status]).toEqual([method, 403]);
         }
       }

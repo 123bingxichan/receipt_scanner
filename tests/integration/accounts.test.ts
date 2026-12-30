@@ -290,6 +290,10 @@ run("accounts", () => {
   });
 
   describe("two people", () => {
+    /** Next.js passes the request even to handlers that don't declare it. */
+    const get = (handler: unknown, url: string, cookie: string) =>
+      (handler as (request: Request) => Promise<Response>)(siteRequest(url, "GET", { cookie }));
+
     async function pair() {
       const [a, b] = [newEmail("anna"), newEmail("ben")];
       approve(a, b);
@@ -352,7 +356,7 @@ run("accounts", () => {
       expect((await prisma.recipe.findUnique({ where: { id } }))?.name).toBe("Secret soup");
       expect((await prisma.recipe.findUnique({ where: { id } }))?.userId).toBe(annaId);
 
-      const listed = await recipes.GET(siteRequest("/api/recipes", "GET", { cookie: ben.cookie }));
+      const listed = await get(recipes.GET, "/api/recipes", ben.cookie);
       expect(JSON.stringify(await listed.json())).not.toContain("Secret soup");
     });
 
@@ -360,8 +364,8 @@ run("accounts", () => {
       const { anna, ben } = await pair();
       await scan(anna.cookie);
       const { GET } = await import("@/app/api/account/export/route");
-      const mine = await (await GET(siteRequest("/api/account/export", "GET", { cookie: anna.cookie }))).json();
-      const theirs = await (await GET(siteRequest("/api/account/export", "GET", { cookie: ben.cookie }))).json();
+      const mine = await (await get(GET, "/api/account/export", anna.cookie)).json();
+      const theirs = await (await get(GET, "/api/account/export", ben.cookie)).json();
       expect(mine.account.email).toBe(anna.email);
       expect(mine.Receipt).toHaveLength(1);
       expect(mine.Receipt[0].lineItems.length).toBeGreaterThan(0);

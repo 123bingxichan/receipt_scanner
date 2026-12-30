@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { localUserAllowed, safeNext, secureCookies } from "@/lib/auth/config";
+
+afterEach(() => vi.unstubAllEnvs());
+const from = (host: string) => ({ headers: new Headers({ host }) });
+
+describe("using the app without signing in", () => {
+  it("works only on this computer, in development, when asked for", () => {
+    vi.stubEnv("LOCAL_NO_SIGN_IN", "on");
+    expect(localUserAllowed(from("localhost:3000"))).toBe(true);
+    for (const host of ["192.168.1.20:3000", "receipts.example.com", "localhost.evil.example", "evil.example:3000", ""]) {
+      expect([host, localUserAllowed(from(host))]).toEqual([host, false]);
+    }
+    for (const value of ["", "off", "true", "1"]) {
+      vi.stubEnv("LOCAL_NO_SIGN_IN", value);
+      expect(localUserAllowed(from("localhost:3000"))).toBe(false);
+    }
+  });
+
+  it("can't be turned on in a production build or on Vercel", () => {
+    vi.stubEnv("LOCAL_NO_SIGN_IN", "on");
+    vi.stubEnv("VERCEL", "1");
+    expect(localUserAllowed(from("localhost:3000"))).toBe(false);
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(localUserAllowed(from("localhost:3000"))).toBe(false);
+  });
+
+  it("never sends the session over plain http in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(secureCookies()).toBe(true);
+    vi.stubEnv("APP_URL", "http://receipts.example.com");
+    expect(secureCookies()).toBe(true);
+    vi.stubEnv("APP_URL", "http://localhost:3003");
+    expect(secureCookies()).toBe(false);
+    vi.stubEnv("VERCEL", "1");
+    expect(secureCookies()).toBe(true);
+  });
+});
+
+describe("where sign-in goes next", () => {
+  it("stays on this site", () => {
+    expect(safeNext("/receipts?x=1")).toBe("/receipts?x=1");
+    for (const next of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "/\t/evil.example", "/api/auth/sign-out", "/sign-in", "", undefined]) {
+      expect([next, safeNext(next)]).toEqual([next, "/"]);
+    }
+  });
+});
