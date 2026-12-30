@@ -17,6 +17,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Carries its own WebAssembly decoder; load it as is instead of bundling it.
   serverExternalPackages: ["heic-decode"],
+  // Files each server function takes along. Never this computer's settings or photos, even if someone
+  // deploys from a folder that has them; always the photo library's Linux files, which Vercel needs.
+  outputFileTracingExcludes: { "/**": ["./.env*", "./.uploads/**", "./receipts/**", "./tests/**"] },
+  outputFileTracingIncludes: {
+    "/api/receipts": ["./node_modules/@img/sharp-linux-x64/**", "./node_modules/@img/sharp-libvips-linux-x64/**"],
+    "/api/ocr": ["./node_modules/@img/sharp-linux-x64/**", "./node_modules/@img/sharp-libvips-linux-x64/**"]
+  },
   // The app serves no resized images, and the image optimizer is a large thing to leave open to everyone.
   images: { unoptimized: true },
   eslint: {

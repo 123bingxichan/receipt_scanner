@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   applicationName: "Receipts",
   // The name and look on an iPhone's Home Screen.
   appleWebApp: { capable: true, title: "Receipts", statusBarStyle: "default" },
+  // Next.js writes only the newer name of this one; older iPhones look for Apple's.
+  other: { "apple-mobile-web-app-capable": "yes" },
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }]

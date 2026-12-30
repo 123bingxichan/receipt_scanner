@@ -51,6 +51,8 @@ function PasswordCard({ minPassword }: { minPassword: number }) {
       <details className="account-details">
         <summary>Change password</summary>
         <AuthForm
+          // Starts over once it has worked, so the passwords don't stay on the page.
+          key={done}
           submit="Change password"
           busyLabel="Saving…"
           action={async ({ currentPassword, newPassword }) => {

@@ -197,3 +197,7 @@
   background: var(--ink);
   color: var(--page);
 }
+
+.auth-form .alert svg {
+  flex: none;
+}
