@@ -1990,6 +1990,8 @@ button.list-row {
   overflow: auto;
   background: #000000;
   overscroll-behavior: contain;
+  /* components/photo-dialog.tsx does the pinching, so that it zooms the photo and not the page. */
+  touch-action: pan-x pan-y;
 }
 
 .photo-dialog::backdrop {

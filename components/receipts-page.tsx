@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CategoryIcon, ChevronIcon, DownloadIcon, ReceiptIcon } from "@/components/icons";
 import { Card, DayTile, Empty, Loading, PageHead } from "@/components/ui";
-import { useApi } from "@/lib/client/fetch";
+import { PhotoDialog } from "@/components/photo-dialog";
+import { sendJson, useApi } from "@/lib/client/fetch";
 import {
   categoryLabel,
   describeAmount,
@@ -75,6 +76,8 @@ function ReceiptItems({ receipt }: { receipt: ReceiptRecord }) {
 export function ReceiptsPage() {
   const approved = useApi<{ receipts: ReceiptRecord[] }>("/api/receipts?status=APPROVED");
   const [open, setOpen] = useState<string | null>(null);
+  const [photoOf, setPhotoOf] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   // Open the receipt linked from the dashboard (/receipts#id).
   useEffect(() => {
@@ -113,8 +116,13 @@ export function ReceiptsPage() {
 
   async function remove(r: ReceiptRecord) {
     if (!window.confirm(`Delete the ${formatDateLong(r.purchasedAt)} receipt (${formatUsd(r.totalCents)})? This can't be undone.`)) return;
-    await fetch(`/api/receipts/${r.id}`, { method: "DELETE" });
-    await approved.reload();
+    setError("");
+    try {
+      await sendJson(`/api/receipts/${r.id}`, "DELETE");
+      await approved.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete the receipt");
+    }
   }
 
   if (approved.loading && !approved.data) return <Loading />;
@@ -130,7 +138,8 @@ export function ReceiptsPage() {
           </button>
         }
       />
-      {approved.error ? <div className="alert alert-error">{approved.error}</div> : null}
+      {approved.error || error ? <div className="alert alert-error">{approved.error || error}</div> : null}
+      <PhotoDialog receiptId={photoOf} open={photoOf !== null} onClose={() => setPhotoOf(null)} />
 
       <WaitingForReview />
 
@@ -163,9 +172,9 @@ export function ReceiptsPage() {
                       <div className="stack receipt-open">
                         <ReceiptItems receipt={r} />
                         <div className="row" style={{ flexWrap: "wrap" }}>
-                          <a className="btn" href={`/api/receipts/${r.id}/image`} target="_blank" rel="noreferrer">
+                          <button type="button" className="btn" onClick={() => setPhotoOf(r.id)}>
                             View photo
-                          </a>
+                          </button>
                           <button type="button" className="btn btn-ghost btn-danger" onClick={() => remove(r)}>
                             Delete receipt
                           </button>

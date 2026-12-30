@@ -3,37 +3,21 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AlertIcon, BackIcon, CheckIcon, CloseIcon, PlusIcon } from "@/components/icons";
+import { AlertIcon, BackIcon, CheckIcon, PlusIcon } from "@/components/icons";
 import { ReviewItem } from "@/components/review-item";
 import { SwipeToDelete } from "@/components/swipe-to-delete";
-import { sendJson } from "@/lib/client/fetch";
+import { PhotoDialog } from "@/components/photo-dialog";
+import { draftKey, store, stored } from "@/lib/client/drafts";
+import { apiFetch, readJson, sendJson, setReturnTo } from "@/lib/client/fetch";
 import { formatUsd, isEstimate, itemNames, pluralize, withPurchaseTime } from "@/lib/format";
 import type { ReceiptItem, ReceiptRecord } from "@/lib/types";
 
 const NEW = "new-";
 const UNDO_MS = 7000;
 const HINT_KEY = "swipe-hint-seen";
-const draftKey = (id: string) => `review-draft:${id}`;
 
 type Edits = Pick<ReceiptRecord, "items" | "purchasedAt">;
 type Removed = { item: ReceiptItem; index: number };
-
-/** localStorage, for a browser that blocks it. */
-function stored(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function store(key: string, value: string | null) {
-  try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, value);
-  } catch {
-    // Private mode or full storage: the page still works, it just won't remember.
-  }
-}
 
 /** Edits left unsaved the last time this receipt was open on this device. */
 function savedEdits(receipt: ReceiptRecord): Edits {
@@ -94,7 +78,7 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
   const list = useRef<HTMLDivElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const photo = useRef<HTMLDialogElement>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [photoMissing, setPhotoMissing] = useState(false);
   const photoUrl = `/api/receipts/${receipt.id}/image`;
 
@@ -108,6 +92,12 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
   useEffect(() => {
     if (edits !== initial) store(draftKey(receipt.id), JSON.stringify(edits));
   }, [edits, initial, receipt.id]);
+
+  // If the session ends meanwhile, signing in comes back to this receipt and the edits kept above.
+  useEffect(() => {
+    setReturnTo(`/scan?id=${receipt.id}`);
+    return () => setReturnTo(null);
+  }, [receipt.id]);
 
   // Touching anything else closes an open card, and so does Escape.
   useEffect(() => {
@@ -214,11 +204,15 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
 
   async function discard() {
     if (!window.confirm("Discard this scan? The photo and its items are deleted.")) return;
+    setError("");
     try {
-      await fetch(`/api/receipts/${receipt.id}`, { method: "DELETE" });
-    } finally {
+      const res = await apiFetch(`/api/receipts/${receipt.id}`, { method: "DELETE" });
+      // Already gone, say from another device, is as good as discarded.
+      if (!res.ok && res.status !== 404) throw new Error((await readJson(res)).error ?? "Could not discard the scan");
       store(draftKey(receipt.id), null);
       onDiscarded();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not discard the scan");
     }
   }
 
@@ -229,7 +223,7 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
           <BackIcon size={20} />
         </Link>
         <h1 className="page-title">Review {pluralize(items.length, "item")}</h1>
-        <button type="button" className="btn review-photo-btn" onClick={() => photo.current?.showModal()}>
+        <button type="button" className="btn review-photo-btn" onClick={() => setPhotoOpen(true)}>
           Photo
         </button>
       </header>
@@ -262,7 +256,7 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
             <span>
               <strong>{formatUsd(Math.abs(total - printed))} {total < printed ? "is missing" : "too much"}.</strong> The receipt says{" "}
               {formatUsd(printed)}, but these items{taxCents ? ` and ${formatUsd(taxCents)} tax` : ""} add up to {formatUsd(total)}.{" "}
-              <button type="button" className="link" onClick={() => photo.current?.showModal()}>
+              <button type="button" className="link" onClick={() => setPhotoOpen(true)}>
                 Compare with the photo
               </button>
             </span>
@@ -314,7 +308,7 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
       </div>
 
       <aside className="review-aside">
-        <button type="button" className="review-photo" hidden={photoMissing} aria-label="Enlarge the photo" onClick={() => photo.current?.showModal()}>
+        <button type="button" className="review-photo" hidden={photoMissing} aria-label="Enlarge the photo" onClick={() => setPhotoOpen(true)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a private photo from our own API, already sized */}
           <img src={photoUrl} alt="The receipt" onError={() => setPhotoMissing(true)} />
         </button>
@@ -327,13 +321,7 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
         </button>
       </aside>
 
-      <dialog ref={photo} className="photo-dialog" aria-label="Receipt photo" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
-        <button type="button" className="btn btn-icon" aria-label="Close" onClick={() => photo.current?.close()}>
-          <CloseIcon size={20} />
-        </button>
-        {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-        {photoMissing ? <p>This receipt&apos;s photo can&apos;t be opened.</p> : <img src={photoUrl} alt="The receipt" />}
-      </dialog>
+      <PhotoDialog receiptId={receipt.id} open={photoOpen} onClose={() => setPhotoOpen(false)} />
 
       <div className="review-bar">
         <div className="toast-slot" role="status">
