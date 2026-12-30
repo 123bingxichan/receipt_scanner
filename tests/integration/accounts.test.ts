@@ -557,6 +557,22 @@ run("accounts", () => {
       expect(await whoAmI(cookiesOf(await signInWithGoogle(email)))).toBe(id);
     });
 
+    it("still asks for the password of an account that has one before deleting it", async () => {
+      const [withPassword, googleOnly] = [newEmail(), newEmail()];
+      approve(withPassword, googleOnly);
+      const { cookie, password } = await join(withPassword);
+      const remove = async (cookies: string | undefined, body = {}) => (await auth("delete-user", { cookie: cookies, body })).status;
+      for (const body of [{}, { password: "" }, { password: randomPassword() }]) expect(await remove(cookie, body)).toBe(400);
+      expect(await whoAmI(cookie)).toBeTruthy();
+      expect(await remove(cookie, { password })).toBe(200);
+      expect(await whoAmI(cookie)).toBeNull();
+
+      const google = cookiesOf(await signInWithGoogle(googleOnly));
+      expect(await remove(undefined)).toBe(401);
+      expect(await remove(google)).toBe(200);
+      expect(await whoAmI(google)).toBeNull();
+    });
+
     it("gives no session to someone who was never approved, or no longer is", async () => {
       const [stranger, removed] = [newEmail(), newEmail()];
       approve(removed);

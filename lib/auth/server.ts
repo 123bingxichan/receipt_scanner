@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { after } from "next/server";
 import {
   appUrl,
@@ -223,8 +223,11 @@ function createAuth() {
           }
         }
 
-        if (ctx.path === "/delete-user" && !ctx.body?.password && !googleConfigured()) {
-          throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Enter your password." });
+        // The library deletes without one if the person signed in lately. That is only for those who have no password.
+        if (ctx.path === "/delete-user" && !ctx.body?.password) {
+          const session = await getSessionFromCtx(ctx);
+          const account = session && (await ctx.context.internalAdapter.findCredentialAccount(session.user.id));
+          if (account?.password) throw new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD", message: "Enter your password." });
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
