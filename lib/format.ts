@@ -1,4 +1,4 @@
-import type { ItemCategory } from "@/lib/types";
+import type { ItemCategory, ReceiptItem } from "@/lib/types";
 
 export { formatUsd } from "@/lib/receipt-utils";
 
@@ -50,3 +50,36 @@ export function categoryLabel(id: ItemCategory): string {
 export const categoryColor = (id: ItemCategory) => `var(--cat-${id})`;
 
 export const pluralize = (n: number, word: string, plural = `${word}s`) => `${n} ${n === 1 ? word : plural}`;
+
+// ---------- items ----------
+
+/** The same words, whatever the case and punctuation: "Butter Quarters - Unsalted" is "BUTTER QUARTERS UNSALTED". */
+const sameText = (a: string, b: string) => letters(a) === letters(b);
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * What to call an item: the most readable name it has, and below it the next one that says something else.
+ * "Chicken thighs" over "Natural bone-in chicken thighs"; the receipt's own text only when nothing better is known.
+ */
+export function itemNames(item: Pick<ReceiptItem, "name" | "productName" | "shortName">): { title: string; detail?: string } {
+  const [title = "", ...rest] = [item.shortName, item.productName, item.name].map((n) => n?.trim() ?? "").filter(Boolean);
+  return { title, detail: rest.find((n) => !sameText(n, title)) };
+}
+
+/** Amounts that weren't printed on the receipt are stored with a leading "~" ("~20 small tortillas"). */
+export const isEstimate = (amount: string) => amount.trimStart().startsWith("~");
+
+/** The amount without its "~", for places that mark an estimate in words. */
+export const plainAmount = (amount: string) => amount.replace(/^\s*~\s*/, "");
+
+/** "about 20 small tortillas", for reading in a list. */
+export const describeAmount = (amount: string) => (isEstimate(amount) ? `about ${plainAmount(amount)}` : amount);
+
+/** Cents from a typed price ("7.5", "$1,204.00", "7,50"); null when it isn't one. Blank is 0. */
+export function parseUsd(text: string): number | null {
+  let t = text.replace(/[$\s]/g, "");
+  if (!t) return 0;
+  // A comma is the decimal point on some phone keyboards, unless it groups thousands.
+  t = /,\d{1,2}$/.test(t) && !t.includes(".") ? t.replace(",", ".") : t.replace(/,/g, "");
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(t) ? Math.round(Number(t) * 100) : null;
+}

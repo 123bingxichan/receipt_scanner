@@ -18,6 +18,8 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@fontsource-variable/red-hat-display": "^6.0.0",
+    "@fontsource-variable/red-hat-text": "^6.0.0",
     "@prisma/client": "^5.22.0",
     "heic-decode": "^2.1.0",
     "next": "^15.0.0",
