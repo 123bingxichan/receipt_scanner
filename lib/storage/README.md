@@ -1,11 +1,9 @@
-# Storage Layer
+# Storage
 
-Receipt images should be stored behind a small storage adapter.
+Receipt photos sit behind one small adapter (`StorageAdapter`): `save`, `read` and `remove`.
 
-Start with local storage for development, then add an S3-compatible implementation before production.
+- `local`: a folder on this computer (`.uploads/`). The default.
+- `supabase`: a private Supabase Storage bucket, reached only from the server. Always used on Vercel.
 
-The app should store:
-
-- Original receipt image.
-- Optional normalized image used for OCR.
-- Metadata such as MIME type, size, checksum, and owner user ID.
+A photo's key is `<user id>/<random>.jpg`. Keys never go to the browser: photos are served by
+`/api/receipts/:id/image`, after checking who is asking.

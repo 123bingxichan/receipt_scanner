@@ -37,8 +37,8 @@
 
 ## Phase 6: Production Readiness
 
-- Add authentication.
-- Add object storage.
+- ~~Add authentication.~~ Done.
+- ~~Add object storage.~~ Done (Supabase Storage).
 - Add rate limits and file validation.
 - Add integration and e2e tests.
 - Add deployment documentation.
