@@ -179,7 +179,9 @@
     position: absolute;
     left: auto;
     bottom: auto;
-    top: calc(12px + env(safe-area-inset-top));
+    /* No top: it stays where it falls, below the offline notice when there is one. */
+    top: auto;
+    margin-top: calc(16px + env(safe-area-inset-top));
     right: var(--side);
     width: 44px;
     height: 44px;
@@ -199,9 +201,26 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* Title, buttons and the account link on one line; what the page is about gets the whole width below. */
   .page-head {
-    min-height: 36px;
-    padding-right: 54px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    grid-template-rows: minmax(44px, auto);
+    gap: 0 10px;
+  }
+  .page-head > div:first-child {
+    display: contents;
+  }
+  .page-head > .row {
+    grid-area: 1 / 2;
+  }
+  .page-head .page-sub {
+    grid-column: 1 / -1;
+  }
+  /* Two buttons beside a recipe's name would leave it a word per line. */
+  .page-head > .row:has(> :nth-child(2)) {
+    grid-area: 3 / 1 / auto / -1;
+    margin-top: 10px;
   }
   /* A review has its own header, with nothing in it that leads away by accident. */
   .shell:has(.review) .account-link {
@@ -209,7 +228,7 @@
   }
   /* The offline notice has already cleared the notch. */
   .offline-bar ~ .account-link {
-    top: calc(48px + env(safe-area-inset-top));
+    margin-top: 16px;
   }
   .offline-bar ~ .main {
     padding-top: 16px;
@@ -222,6 +241,7 @@
   z-index: 30;
   padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
   text-align: center;
+  text-wrap: balance;
   font-size: 14px;
   font-weight: 600;
   background: var(--ink);

@@ -2013,7 +2013,9 @@ button.list-row {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
   right: max(12px, calc(50vw - 368px));
-  background: var(--surface);
+  /* The same in light and dark: what it has to stand out from is a white receipt. */
+  background: #12171a;
+  color: #ffffff;
 }
 
 details.raw {
