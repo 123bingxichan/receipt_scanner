@@ -243,6 +243,22 @@ run("accounts", () => {
       expect(await whoAmI(cookie)).toBeNull();
     });
 
+    it("lasts 60 days from the last day it was used", async () => {
+      const email = newEmail();
+      approve(email);
+      const { cookie } = await join(email);
+      const prisma = await database();
+      const userId = (await whoAmI(cookie))!;
+      const day = 86_400_000;
+      await prisma.session.updateMany({ where: { userId }, data: { expiresAt: new Date(Date.now() + 10 * day) } });
+      // Ordinary requests don't extend it. The app's own call when it opens does, and renews the cookie.
+      expect(await whoAmI(cookie)).toBe(userId);
+      expect((await prisma.session.findFirst({ where: { userId } }))!.expiresAt.getTime()).toBeLessThan(Date.now() + 11 * day);
+      const renewed = await auth("get-session", { method: "GET", cookie });
+      expect(cookiesOf(renewed)).toContain("session_token");
+      expect((await prisma.session.findFirst({ where: { userId } }))!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * day);
+    });
+
     it("rejects changed, stolen-secret and expired cookies", async () => {
       const email = newEmail();
       approve(email);
