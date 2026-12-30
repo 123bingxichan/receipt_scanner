@@ -1,18 +1,19 @@
-import decodeHeic from "heic-decode";
+import libheif from "libheif-js/wasm-bundle";
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageTypeOf, readUpload } from "@/lib/receipts/upload";
 import { MAX_UPLOAD_BYTES } from "@/lib/receipts/validation";
 
-vi.mock("heic-decode", () => ({ default: { all: vi.fn() } }));
-afterEach(() => vi.mocked(decodeHeic.all).mockReset());
+vi.mock("libheif-js/wasm-bundle", () => ({ default: { HeifDecoder: vi.fn() } }));
+afterEach(() => vi.mocked(libheif.HeifDecoder).mockReset());
 
-/** What heic-decode gives back for a photo of this size. */
-function heicOf(width: number, height: number) {
-  const decode = vi.fn(async () => ({ width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) }));
-  const images = Object.assign([{ width, height, decode }], { dispose: vi.fn() });
-  vi.mocked(decodeHeic.all).mockResolvedValue(images);
-  return { decode, dispose: images.dispose };
+/** What the decoder finds: a white photo of this size, or nothing. */
+function heicOf(size?: { width: number; height: number }) {
+  const display = vi.fn((pixels, done) => done({ ...pixels, data: pixels.data.fill(255) }));
+  const [free, close] = [vi.fn(), vi.fn()];
+  const images = size ? [{ get_width: () => size.width, get_height: () => size.height, display, free }] : [];
+  vi.mocked(libheif.HeifDecoder).mockImplementation(() => ({ decoder: { delete: close }, decode: () => images }));
+  return { display, free, close };
 }
 
 const jpeg = () => sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).jpeg().toBuffer();
@@ -33,18 +34,18 @@ describe("imageTypeOf", () => {
 
 describe("readUpload", () => {
   it.each(["", "application/octet-stream", "image/heif"])("turns an iPhone photo labelled %j into a JPEG", async (type) => {
-    const { dispose } = heicOf(2, 3);
+    const { close } = heicOf({ width: 2, height: 3 });
     const upload = await readUpload(file(heic, "IMG_0192.HEIC", type));
     if ("error" in upload) throw new Error(upload.error);
     expect(upload.mimeType).toBe("image/jpeg");
     expect(await sharp(upload.bytes).metadata()).toMatchObject({ format: "jpeg", width: 2, height: 3 });
-    expect(dispose).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 
   it("goes by what the file is, whatever it is called", async () => {
     const upload = await readUpload(file(await jpeg(), "receipt.heic", "image/heic"));
     expect(upload).toMatchObject({ mimeType: "image/jpeg" });
-    expect(decodeHeic.all).not.toHaveBeenCalled();
+    expect(libheif.HeifDecoder).not.toHaveBeenCalled();
   });
 
   it("drops the place and phone a photo was taken with, and turns it upright", async () => {
@@ -73,15 +74,17 @@ describe("readUpload", () => {
     bomb.writeUInt32BE(30_000, 16);
     bomb.writeUInt32BE(30_000, 20);
     expect(await readUpload(file(bomb, "bomb.png"))).toEqual({ error: expect.any(String) });
-    const { decode, dispose } = heicOf(100_000, 100_000);
+    const { display, free, close } = heicOf({ width: 100_000, height: 100_000 });
     expect(await readUpload(file(heic, "bomb.heic"))).toEqual({ error: expect.stringMatching(/too large to open/) });
-    expect(decode).not.toHaveBeenCalled();
-    expect(dispose).toHaveBeenCalled();
+    expect(display).not.toHaveBeenCalled();
+    expect(free).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 
   it("explains what is wrong with a file it can't use", async () => {
-    vi.mocked(decodeHeic.all).mockRejectedValue(new Error("HEIF image not found"));
+    const { close } = heicOf();
     expect(await readUpload(file(heic, "broken.heic"))).toEqual({ error: expect.stringMatching(/HEIC photo could not be read/) });
+    expect(close).toHaveBeenCalled();
     expect(await readUpload(file(Buffer.from("%PDF"), "r.jpg", "image/jpeg"))).toEqual({ error: expect.stringMatching(/Unsupported/) });
     expect(await readUpload(file(Buffer.alloc(0), "r.jpg", "image/jpeg"))).toEqual({ error: "File is empty." });
     const huge = Buffer.concat([await jpeg(), Buffer.alloc(MAX_UPLOAD_BYTES)]);

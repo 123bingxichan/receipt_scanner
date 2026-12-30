@@ -1,5 +1,5 @@
-import decodeHeic from "heic-decode";
 import sharp, { type Sharp } from "sharp";
+import { decodeHeic } from "@/lib/ocr/heic";
 
 /** OCR.space rejects files over 1 MB on the free plan. */
 const MAX_OCR_BYTES = 1_000_000;
@@ -22,17 +22,10 @@ class TooManyPixelsError extends Error {
 /** iPhones save photos as HEIC, which neither sharp, the OCR service nor most browsers can open. */
 async function openHeic(bytes: Buffer): Promise<Sharp> {
   try {
-    const images = await decodeHeic.all({ buffer: bytes });
-    try {
-      const { width, height } = images[0];
-      if (!(width > 0 && height > 0)) throw new Error("No image");
-      if (width * height > MAX_PIXELS) throw new TooManyPixelsError();
-      const { data } = await images[0].decode();
-      const pixels = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-      return sharp(pixels, { raw: { width, height, channels: 4 } });
-    } finally {
-      images.dispose();
-    }
+    const { width, height, pixels } = await decodeHeic(bytes, (w, h) => {
+      if (w * h > MAX_PIXELS) throw new TooManyPixelsError();
+    });
+    return sharp(pixels, { raw: { width, height, channels: 4 } });
   } catch (error) {
     throw error instanceof TooManyPixelsError ? error : new Error(UNREADABLE_HEIC);
   }

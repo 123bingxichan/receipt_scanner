@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // Carries its own WebAssembly decoder; load it as is instead of bundling it.
-  serverExternalPackages: ["heic-decode"],
+  serverExternalPackages: ["libheif-js"],
   // Files each server function takes along. Never this computer's settings or photos, even if someone
   // deploys from a folder that has them; always the photo library's Linux files, which Vercel needs.
   outputFileTracingExcludes: { "/**": ["./.env*", "./.uploads/**", "./receipts/**", "./tests/**"] },
