@@ -24,20 +24,18 @@ export function RecipeCosts({ estimate }: { estimate: RecipeEstimate }) {
       {estimate.ingredients.map((x, i) => (
         <div className="cost-row" key={`${x.line.raw}-${i}`} data-optional={x.line.optional}>
           <div style={{ minWidth: 0 }}>
-            <div className="cost-name" style={{ textTransform: "capitalize" }}>
-              {x.line.name}
-            </div>
+            <div className="cost-name">{x.line.name}</div>
             <div className="cost-line">{x.line.raw}</div>
           </div>
           <div className="cost-value">
             {x.costCents === null ? "—" : formatUsd(x.costCents)}
-            <div className="faint small" style={{ fontWeight: 500 }}>
-              {gramsText(x) ?? ""}
-            </div>
+            <small>{gramsText(x) ?? ""}</small>
           </div>
           <div className="cost-share">
-            <div className="hbar-fill" style={{ width: `${((x.costCents ?? 0) / max) * 55}%`, minWidth: x.costCents ? 3 : 0 }} />
-            <span className={`badge ${x.source?.kind === "purchase" ? "badge-accent" : ""}`}>{sourceText(x)}</span>
+            <div className="hbar-track">
+              <div className="hbar-fill" style={{ width: `${((x.costCents ?? 0) / max) * 100}%`, minWidth: x.costCents ? 3 : 0 }} />
+            </div>
+            <span className="cost-source">{sourceText(x)}</span>
           </div>
         </div>
       ))}

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CategoryBars, ColumnChart, type Column } from "@/components/charts";
-import { BookIcon, ChevronIcon, ReceiptIcon, ScanIcon } from "@/components/icons";
-import { Card, Empty, Loading, PageHead, Segmented, Stat } from "@/components/ui";
+import { ChevronIcon, ReceiptIcon } from "@/components/icons";
+import { Card, DayTile, Empty, Loading, PageHead, Segmented, Stat } from "@/components/ui";
 import { useApi } from "@/lib/client/fetch";
-import { categoryLabel, formatDate, formatUsd, pluralize, wallNow } from "@/lib/format";
+import { categoryLabel, formatDate, formatUsd, pluralize, topCategories, wallNow } from "@/lib/format";
 import type { RecipeRecord } from "@/lib/recipes/validation";
 import type { ItemCategory, ReceiptRecord } from "@/lib/types";
 
@@ -79,7 +79,11 @@ export function Dashboard() {
   const [range, setRange] = useState<Range>("all");
   // Bars per day, week or month; null follows the range (per day for a week or a month).
   const [grain, setGrain] = useState<Grain | null>(null);
-  const receipts = useMemo(() => receiptsApi.data?.receipts ?? [], [receiptsApi.data]);
+  // Newest purchase first; the API lists them by when they were scanned.
+  const receipts = useMemo(
+    () => [...(receiptsApi.data?.receipts ?? [])].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
+    [receiptsApi.data]
+  );
 
   const view = useMemo(() => {
     const now = wallNow();
@@ -125,11 +129,6 @@ export function Dashboard() {
       <PageHead
         title="Dashboard"
         sub={new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
-        actions={
-          <Link href="/scan" className="btn btn-primary">
-            <ScanIcon size={18} /> Scan receipt
-          </Link>
-        }
       />
 
       {receiptsApi.error ? <div className="alert alert-error">{receiptsApi.error}</div> : null}
@@ -146,40 +145,35 @@ export function Dashboard() {
       ) : (
         <>
           <Card>
-            <div className="spread" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
+            <div className="spend-head">
               <div>
                 <div className="eyebrow">Spent {range === "all" ? "in total" : `in ${view.spec.name}`}</div>
                 <div className="hero-figure">{formatUsd(view.total)}</div>
                 <div className="hero-delta">
-                  {formatUsd(view.perDay)} a day on average
-                </div>
-                <div className="hero-delta">
+                  {formatUsd(view.perDay)} a day.{" "}
                   {delta === null
-                    ? `${pluralize(view.inRange.length, "receipt")} since ${formatDate(new Date(Math.min(...receipts.map((r) => Date.parse(r.purchasedAt)))).toISOString(), { month: "short", year: "numeric" })}`
+                    ? `${pluralize(view.inRange.length, "receipt")} since ${formatDate(new Date(Math.min(...receipts.map((r) => Date.parse(r.purchasedAt)))).toISOString(), { month: "short", year: "numeric" })}.`
                     : delta === 0
-                      ? "Same as the period before"
-                      : `${delta > 0 ? "▲" : "▼"} ${formatUsd(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than the period before`}
+                      ? "Same as the period before."
+                      : `${formatUsd(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than the period before.`}
                 </div>
               </div>
-              <div className="stack" style={{ alignItems: "flex-end", gap: 8 }}>
-                <Segmented
-                  label="Time range"
-                  value={range}
-                  options={RANGES}
-                  onChange={(r) => {
-                    setRange(r);
-                    setGrain(null);
-                  }}
-                />
-                <Segmented label="Bars per" value={view.by} options={GRAINS} onChange={setGrain} />
-              </div>
-            </div>
-            <div style={{ marginTop: 22 }}>
-              <ColumnChart
-                columns={view.columns}
-                label={`Spending per ${view.by} over ${view.spec.name}`}
+              <Segmented
+                className="seg-fill"
+                label="Time range"
+                value={range}
+                options={RANGES}
+                onChange={(r) => {
+                  setRange(r);
+                  setGrain(null);
+                }}
               />
             </div>
+            <ColumnChart
+              columns={view.columns}
+              label={`Spending per ${view.by} over ${view.spec.name}`}
+              controls={<Segmented label="Bars per" value={view.by} options={GRAINS} onChange={setGrain} />}
+            />
           </Card>
 
           <div className="stat-grid">
@@ -200,7 +194,7 @@ export function Dashboard() {
             <Card title="Where it goes" sub={`By category, ${view.spec.name}`}>
               {view.categories.length ? <CategoryBars rows={view.categories} /> : <p className="muted">No items in this range.</p>}
             </Card>
-            <div className="stack" style={{ gap: 18, alignContent: "start" }}>
+            <div className="stack" style={{ gap: "var(--gap)", alignContent: "start" }}>
               <Card
                 title="Recent receipts"
                 actions={
@@ -212,12 +206,10 @@ export function Dashboard() {
                 <div className="list">
                   {receipts.slice(0, 4).map((r) => (
                     <Link key={r.id} href={`/receipts#${r.id}`} className="list-row">
-                      <span className="icon-tile">
-                        <ReceiptIcon size={18} />
-                      </span>
+                      <DayTile iso={r.purchasedAt} under="month" />
                       <div className="list-main">
-                        <div className="list-title">{formatDate(r.purchasedAt, { weekday: "short", month: "short", day: "numeric" })}</div>
-                        <div className="list-sub">{pluralize(r.items.length, "item")}</div>
+                        <div className="list-title">{pluralize(r.items.length, "item")}</div>
+                        <div className="list-sub">{topCategories(r)}</div>
                       </div>
                       <div className="list-end">{formatUsd(r.totalCents)}</div>
                     </Link>
@@ -236,18 +228,13 @@ export function Dashboard() {
                   <div className="list">
                     {recipes.slice(0, 3).map((r) => (
                       <Link key={r.id} href={`/recipes/${r.id}`} className="list-row">
-                        <span className="icon-tile">
-                          <BookIcon size={18} />
-                        </span>
                         <div className="list-main">
                           <div className="list-title">{r.name}</div>
                           <div className="list-sub">Serves {r.servings}</div>
                         </div>
                         <div className="list-end">
                           {r.estimate ? formatUsd(Math.round(r.estimate.totalCents / r.servings)) : "—"}
-                          <div className="list-sub" style={{ fontWeight: 500 }}>
-                            per serving
-                          </div>
+                          <small>per serving</small>
                         </div>
                       </Link>
                     ))}

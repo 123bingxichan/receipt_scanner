@@ -28,7 +28,7 @@
   --grid: #e4e8ea;
   --baseline: #a9b2b8;
   --good-ink: #0b7034;
-  --critical: #cf2a1e;
+  --critical: #c4261b;
   --critical-soft: #fbe5e2;
   --warning: #dc5a00;
   --warning-ink: #8f3a00;
@@ -65,7 +65,7 @@
     --hairline: #2a3033;
     --primary: #f3f5f6;
     --primary-ink: #0f1213;
-    --accent: #f3f5f6;
+    --accent: #d3dadd;
     --accent-soft: #2b3235;
     --grid: #262c2f;
     --baseline: #4c565c;
@@ -121,6 +121,17 @@ h2,
 h3 {
   font-family: var(--font-display), sans-serif;
   text-wrap: balance;
+}
+
+/* The display face sets words close together; give them back a little room. */
+h1,
+h2,
+h3,
+.item-title,
+.item-fields,
+.stat-value,
+.scan-action {
+  word-spacing: 0.08em;
 }
 
 a {
@@ -253,7 +264,6 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
   margin-bottom: 8px;
 }
 
@@ -262,7 +272,6 @@ button {
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.012em;
-  word-spacing: 0.06em;
 }
 
 .page-sub {
@@ -270,6 +279,16 @@ button {
   margin-top: 3px;
   font-size: 15px;
   max-width: 60ch;
+}
+
+.page-sub a {
+  position: relative;
+}
+
+.page-sub a::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
 }
 
 @media (max-width: 1000px) {
@@ -280,15 +299,14 @@ button {
 
 @media (max-width: 820px) {
   :root {
-    --side: 14px;
+    --side: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
   }
   .sidebar {
     display: none;
   }
   .main {
     margin-left: 0;
-    padding: calc(16px + env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right))
-      calc(88px + env(safe-area-inset-bottom)) max(var(--side), env(safe-area-inset-left));
+    padding: calc(16px + env(safe-area-inset-top)) var(--side) calc(88px + env(safe-area-inset-bottom));
   }
   .page-title {
     font-size: 26px;
@@ -321,14 +339,12 @@ button {
   .tabbar a[aria-current="page"] svg {
     stroke-width: 2.4;
   }
-  .tabbar .tab-scan-btn {
-    width: 58px;
-    height: 44px;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
+  .tabbar a.tab-scan,
+  .tabbar a.tab-scan[aria-current="page"] {
+    margin: 0 4px;
     background: var(--tag);
     color: var(--tag-ink);
+    font-weight: 700;
   }
 }
 
@@ -369,20 +385,14 @@ button {
   }
 }
 
-.grid-2,
-.grid-3 {
+.grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
 }
 
-.grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 @media (max-width: 900px) {
-  .grid-2,
-  .grid-3 {
+  .grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -447,6 +457,33 @@ button {
   margin-top: 6px;
   font-size: 15px;
   color: var(--ink-2);
+}
+
+.spend-head {
+  margin-bottom: 26px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 820px) {
+  .spend-head .seg-fill {
+    width: 100%;
+  }
+}
+
+.chart-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.chart-foot .btn {
+  margin-right: -12px;
 }
 
 .stat-grid {
@@ -595,6 +632,17 @@ button {
   background: var(--surface-2);
 }
 
+@media (max-width: 820px) {
+  .seg-fill {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
+  .seg-fill button {
+    padding: 0;
+  }
+}
+
 .seg button {
   position: relative;
   border: 0;
@@ -638,6 +686,11 @@ button {
   font-weight: 550;
   color: var(--ink-2);
   cursor: pointer;
+}
+
+.chip:not(:has(.dot)) {
+  min-width: 44px;
+  justify-content: center;
 }
 
 .chip[aria-pressed="true"] {
@@ -767,6 +820,7 @@ button {
 
 .stepper input {
   width: 48px;
+  height: 46px;
   border: 0;
   background: transparent;
   text-align: center;
@@ -804,6 +858,11 @@ button {
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  margin-bottom: -7px;
+}
+
+.card-head .btn-ghost {
+  margin-right: -10px;
 }
 
 .list-row {
@@ -856,6 +915,76 @@ button.list-row {
   font-size: 17px;
   font-weight: 750;
   white-space: nowrap;
+}
+
+.list-end small,
+.cost-value small {
+  display: block;
+  font-family: var(--font-text), sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.day-tile {
+  flex: none;
+  width: 44px;
+  padding: 4px 0 5px;
+  border-radius: var(--r-well);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.day-tile strong {
+  display: block;
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+/* A saved receipt's lines */
+.receipt-open {
+  padding: 2px 0 14px;
+}
+
+.lines {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  border-radius: var(--r-well);
+  background: var(--surface-2);
+}
+
+.lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lines .cat-icon {
+  margin-top: 2px;
+}
+
+.lines-name {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lines-detail {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.lines-cost {
+  font-weight: 600;
 }
 
 .list-chevron {
@@ -961,7 +1090,7 @@ button.list-row {
 }
 
 .cols:has(.col[data-active="true"]) .col:not([data-active="true"]) .col-bar {
-  opacity: 0.35;
+  background: color-mix(in srgb, var(--accent) 35%, var(--surface));
 }
 
 .col-bar {
@@ -1131,6 +1260,7 @@ button.list-row {
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0;
+  word-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -1144,15 +1274,25 @@ button.list-row {
   color: inherit;
 }
 
-.dropzone-hint {
-  color: var(--ink-3);
-  font-size: 14px;
-  text-align: center;
+.drop-note {
+  display: none;
 }
 
-@media (max-width: 820px), (pointer: coarse) {
-  .dropzone-hint {
+/* A computer has no camera to point at a receipt: choosing or dropping a file comes first there. */
+@media (hover: hover) and (pointer: fine) {
+  .drop-note {
+    display: inline;
+  }
+  .scan-action-camera {
     display: none;
+  }
+  .scan-action {
+    background: var(--tag);
+    color: var(--tag-ink);
+    padding-block: 40px;
+  }
+  .scan-action small {
+    color: inherit;
   }
 }
 
@@ -1192,7 +1332,7 @@ button.list-row {
   inset: 0 0 auto;
   height: 26px;
   background: var(--tag);
-  mix-blend-mode: multiply;
+  opacity: 0.8;
   animation: scan 1.6s ease-in-out infinite alternate;
 }
 
@@ -1376,7 +1516,6 @@ button.list-row {
   font-weight: 750;
   line-height: 1.2;
   letter-spacing: -0.01em;
-  word-spacing: 0.06em;
 }
 
 /* The hidden copy of the text sets the height, so the field grows with it in every browser. */
@@ -1413,7 +1552,17 @@ button.list-row {
 }
 
 .item-title:focus-within {
-  box-shadow: 0 3px 0 var(--surface), 0 5px 0 var(--ink);
+  background: linear-gradient(var(--ink), var(--ink)) 0 calc(100% - 4px) / 100% 2px no-repeat;
+}
+
+/* Padded, then pulled back by as much: a full-size target that takes no extra room. */
+.item-title {
+  margin: -10px 0 -9px;
+}
+
+.item-title.grow > textarea,
+.item-title.grow::after {
+  padding: 10px 0;
 }
 
 .item-detail {
@@ -1422,8 +1571,8 @@ button.list-row {
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  margin-top: 2px;
-  padding: 0;
+  margin: 1px 0 -3px;
+  padding: 1px 0 3px;
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -1435,7 +1584,7 @@ button.list-row {
 .item-detail::after {
   content: "";
   position: absolute;
-  inset: -4px 0 -14px;
+  inset: -6px 0 -13px;
 }
 
 .item-detail svg {
@@ -1480,7 +1629,6 @@ button.list-row {
   font-size: 18px;
   font-weight: 750;
   line-height: 1.2;
-  word-spacing: 0.1em;
 }
 
 .item-fields .grow-long {
@@ -1923,9 +2071,17 @@ details.raw pre {
 /* ---------- recipes ---------- */
 
 .recipe-card {
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: 14px;
-  align-content: start;
+}
+
+.recipe-card .badge {
+  margin-top: 8px;
+}
+
+.recipe-cost {
+  text-align: right;
 }
 
 .cost-row {
@@ -1979,8 +2135,15 @@ details.raw pre {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
+}
+
+.made-row {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
   flex-wrap: wrap;
+  margin-top: 16px;
 }
 
 /* ---------- pantry ---------- */

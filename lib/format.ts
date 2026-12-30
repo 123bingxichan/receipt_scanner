@@ -1,4 +1,4 @@
-import type { ItemCategory, ReceiptItem } from "@/lib/types";
+import type { ItemCategory, ReceiptItem, ReceiptRecord } from "@/lib/types";
 
 export { formatUsd } from "@/lib/receipt-utils";
 
@@ -49,6 +49,17 @@ export function categoryLabel(id: ItemCategory): string {
 
 export const categoryColor = (id: ItemCategory) => `var(--cat-${id})`;
 
+/** What a receipt was mostly for, by spend: "Protein, Produce, Dairy & eggs". */
+export function topCategories(receipt: Pick<ReceiptRecord, "items">, count = 3): string {
+  const spent = new Map<ItemCategory, number>();
+  for (const i of receipt.items) spent.set(i.category, (spent.get(i.category) ?? 0) + i.lineTotalCents);
+  return [...spent.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, count)
+    .map(([category]) => categoryLabel(category))
+    .join(", ");
+}
+
 export const pluralize = (n: number, word: string, plural = `${word}s`) => `${n} ${n === 1 ? word : plural}`;
 
 // ---------- items ----------
@@ -57,13 +68,16 @@ export const pluralize = (n: number, word: string, plural = `${word}s`) => `${n}
 const sameText = (a: string, b: string) => letters(a) === letters(b);
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+/** Receipt text for reading: "MAGURO ZANMAI GUMMY" becomes "Maguro zanmai gummy". Text with small letters is left alone. */
+const quietly = (text: string) => (/\p{Ll}/u.test(text) ? text : text.charAt(0) + text.slice(1).toLowerCase());
+
 /**
  * What to call an item: the most readable name it has, and below it the next one that says something else.
  * "Chicken thighs" over "Natural bone-in chicken thighs"; the receipt's own text only when nothing better is known.
  */
 export function itemNames(item: Pick<ReceiptItem, "name" | "productName" | "shortName">): { title: string; detail?: string } {
   const [title = "", ...rest] = [item.shortName, item.productName, item.name].map((n) => n?.trim() ?? "").filter(Boolean);
-  return { title, detail: rest.find((n) => !sameText(n, title)) };
+  return { title: title === item.name.trim() ? quietly(title) : title, detail: rest.find((n) => !sameText(n, title)) };
 }
 
 /** Amounts that weren't printed on the receipt are stored with a leading "~" ("~20 small tortillas"). */

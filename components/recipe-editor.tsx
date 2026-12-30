@@ -81,7 +81,7 @@ export function RecipeEditor({ recipe, onSaved, onCancel }: {
     <div className="page">
       <PageHead
         title={recipe ? "Edit recipe" : "New recipe"}
-        sub="Ingredients are priced from what you've bought; anything else uses a typical Trader Joe's or Safeway price."
+        sub="Priced from what you've bought, or else typical Trader Joe's and Safeway prices."
         actions={
           !recipe && !text ? (
             <button

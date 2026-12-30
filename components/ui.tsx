@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { categoryColor, categoryLabel } from "@/lib/format";
+import { CategoryIcon } from "@/components/icons";
+import { categoryLabel, formatDate } from "@/lib/format";
 import type { ItemCategory } from "@/lib/types";
 
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
@@ -47,14 +48,15 @@ export function Stat({ label, value, note }: { label: string; value: ReactNode; 
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: {
+export function Segmented<T extends string>({ value, options, onChange, label, className = "" }: {
   value: T;
   options: Array<{ id: T; label: string }>;
   onChange: (id: T) => void;
   label: string;
+  className?: string;
 }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={`seg ${className}`} role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           {o.label}
@@ -66,9 +68,19 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 
 export function CategoryTag({ category }: { category: ItemCategory }) {
   return (
-    <span className="row small muted" style={{ gap: 7 }}>
-      <span className="dot" style={{ background: categoryColor(category) }} />
+    <span className="row small muted" style={{ gap: 6 }}>
+      <CategoryIcon category={category} size={16} />
       {categoryLabel(category)}
+    </span>
+  );
+}
+
+/** A receipt's day as a small calendar block: the figure to scan for, with its weekday or month under it. */
+export function DayTile({ iso, under = "weekday" }: { iso: string; under?: "weekday" | "month" }) {
+  return (
+    <span className="day-tile">
+      <strong>{formatDate(iso, { day: "numeric" })}</strong>
+      {formatDate(iso, under === "month" ? { month: "short" } : { weekday: "short" })}
     </span>
   );
 }

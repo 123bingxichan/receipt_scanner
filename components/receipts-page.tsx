@@ -2,16 +2,77 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronIcon, DownloadIcon, ReceiptIcon } from "@/components/icons";
-import { Card, CategoryTag, Empty, Loading, PageHead } from "@/components/ui";
+import { CategoryIcon, ChevronIcon, DownloadIcon, ReceiptIcon } from "@/components/icons";
+import { Card, DayTile, Empty, Loading, PageHead } from "@/components/ui";
 import { useApi } from "@/lib/client/fetch";
-import { formatDate, formatDateLong, formatTimestamp, formatUsd, pluralize } from "@/lib/format";
+import {
+  categoryLabel,
+  describeAmount,
+  formatDate,
+  formatDateLong,
+  formatTimestamp,
+  formatUsd,
+  itemNames,
+  pluralize,
+  topCategories
+} from "@/lib/format";
 import { receiptToCsv } from "@/lib/receipt-utils";
 import type { ReceiptRecord } from "@/lib/types";
 
+/** Scans that were never saved, each opening its review. Shows nothing when there are none. */
+export function WaitingForReview() {
+  const { data } = useApi<{ receipts: ReceiptRecord[] }>("/api/receipts?status=NEEDS_REVIEW");
+  if (!data?.receipts.length) return null;
+  return (
+    <Card title="Waiting for review">
+      <div className="list">
+        {data.receipts.map((r) => (
+          <Link key={r.id} href={`/scan?id=${r.id}`} className="list-row">
+            <div className="list-main">
+              <div className="list-title">
+                {pluralize(r.items.length, "item")}, {formatUsd(r.totalCents)}
+              </div>
+              <div className="list-sub">Scanned {formatTimestamp(r.createdAt)}</div>
+            </div>
+            <span className="badge badge-tag">Review</span>
+            <ChevronIcon size={18} className="list-chevron" />
+          </Link>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** Everything on one saved receipt. */
+function ReceiptItems({ receipt }: { receipt: ReceiptRecord }) {
+  return (
+    <ul className="lines">
+      {receipt.items.map((item) => {
+        const { title, detail } = itemNames(item);
+        return (
+          <li key={item.id}>
+            <CategoryIcon category={item.category} />
+            <span className="sr-only">{categoryLabel(item.category)}: </span>
+            <div className="list-main">
+              <div className="lines-name">{title}</div>
+              <div className="lines-detail">{[describeAmount(item.quantityText), detail].filter(Boolean).join(" · ")}</div>
+            </div>
+            <span className="lines-cost">{formatUsd(item.lineTotalCents)}</span>
+          </li>
+        );
+      })}
+      {receipt.taxCents ? (
+        <li>
+          <span className="list-main muted">Tax</span>
+          <span className="lines-cost">{formatUsd(receipt.taxCents)}</span>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 export function ReceiptsPage() {
   const approved = useApi<{ receipts: ReceiptRecord[] }>("/api/receipts?status=APPROVED");
-  const pending = useApi<{ receipts: ReceiptRecord[] }>("/api/receipts?status=NEEDS_REVIEW");
   const [open, setOpen] = useState<string | null>(null);
 
   // Open the receipt linked from the dashboard (/receipts#id).
@@ -56,13 +117,12 @@ export function ReceiptsPage() {
   }
 
   if (approved.loading && !approved.data) return <Loading />;
-  const drafts = pending.data?.receipts ?? [];
 
   return (
     <div className="page">
       <PageHead
         title="Receipts"
-        sub={`${pluralize(receipts.length, "saved receipt")}`}
+        sub={`${receipts.length} saved`}
         actions={
           <button type="button" className="btn" onClick={exportCsv} disabled={!receipts.length}>
             <DownloadIcon size={18} /> Export CSV
@@ -71,27 +131,7 @@ export function ReceiptsPage() {
       />
       {approved.error ? <div className="alert alert-error">{approved.error}</div> : null}
 
-      {drafts.length ? (
-        <Card title="Waiting for review" sub="Scanned but not saved yet.">
-          <div className="list">
-            {drafts.map((r) => (
-              <Link key={r.id} href={`/scan?id=${r.id}`} className="list-row">
-                <span className="icon-tile">
-                  <ReceiptIcon size={18} />
-                </span>
-                <div className="list-main">
-                  <div className="list-title">Scanned {formatTimestamp(r.createdAt)}</div>
-                  <div className="list-sub">
-                    {pluralize(r.items.length, "item")} · {formatUsd(r.totalCents)}
-                  </div>
-                </div>
-                <span className="badge badge-warn">Review</span>
-                <ChevronIcon size={18} />
-              </Link>
-            ))}
-          </div>
-        </Card>
-      ) : null}
+      <WaitingForReview />
 
       {receipts.length === 0 ? (
         <Card>
@@ -103,76 +143,29 @@ export function ReceiptsPage() {
         </Card>
       ) : (
         months.map((m) => (
-          <Card key={m.key} title={m.label} actions={<span className="muted num">{formatUsd(m.total)}</span>}>
+          <Card key={m.key} title={m.label} actions={<span className="list-end">{formatUsd(m.total)}</span>}>
             <div className="list">
               {m.receipts.map((r) => {
                 const isOpen = open === r.id;
-                const categories = [...new Set(r.items.map((i) => i.category))].slice(0, 3);
                 return (
                   <div key={r.id} id={r.id}>
                     <button type="button" className="list-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.id)}>
-                      <span className="icon-tile">
-                        <ReceiptIcon size={18} />
-                      </span>
+                      <DayTile iso={r.purchasedAt} />
                       <div className="list-main">
-                        <div className="list-title">{formatDate(r.purchasedAt, { weekday: "long", month: "short", day: "numeric" })}</div>
-                        <div className="list-sub">{pluralize(r.items.length, "item")}</div>
+                        <div className="list-title">{pluralize(r.items.length, "item")}</div>
+                        <div className="list-sub">{topCategories(r)}</div>
                       </div>
-                      <div className="row" style={{ gap: 14 }}>
-                        <span className="row small" style={{ gap: 12 }}>
-                          {categories.map((c) => (
-                            <CategoryTag key={c} category={c} />
-                          ))}
-                        </span>
-                        <span className="list-end">{formatUsd(r.totalCents)}</span>
-                      </div>
+                      <span className="list-end">{formatUsd(r.totalCents)}</span>
+                      <ChevronIcon size={18} className="list-chevron" />
                     </button>
                     {isOpen ? (
-                      <div style={{ padding: "2px 4px 16px 56px" }} className="stack">
-                        <div className="table-wrap">
-                          <table className="table">
-                            <thead>
-                              <tr>
-                                <th>Item</th>
-                                <th>Amount</th>
-                                <th>Category</th>
-                                <th className="num">Price</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {r.items.map((item) => (
-                                <tr key={item.id}>
-                                  <td>
-                                    <div style={{ fontWeight: 600 }}>{item.productName || item.name}</div>
-                                    {item.productName ? (
-                                      <div className="faint" style={{ fontSize: 12, fontFamily: "ui-monospace, monospace" }}>
-                                        {item.name}
-                                      </div>
-                                    ) : null}
-                                  </td>
-                                  <td className="muted">{item.quantityText || "—"}</td>
-                                  <td>
-                                    <CategoryTag category={item.category} />
-                                  </td>
-                                  <td className="num">{formatUsd(item.lineTotalCents)}</td>
-                                </tr>
-                              ))}
-                              {r.taxCents ? (
-                                <tr>
-                                  <td className="muted" colSpan={3}>
-                                    Tax
-                                  </td>
-                                  <td className="num">{formatUsd(r.taxCents)}</td>
-                                </tr>
-                              ) : null}
-                            </tbody>
-                          </table>
-                        </div>
+                      <div className="stack receipt-open">
+                        <ReceiptItems receipt={r} />
                         <div className="row" style={{ flexWrap: "wrap" }}>
-                          <a className="btn btn-sm" href={`/api/receipts/${r.id}/image`} target="_blank" rel="noreferrer">
+                          <a className="btn" href={`/api/receipts/${r.id}/image`} target="_blank" rel="noreferrer">
                             View photo
                           </a>
-                          <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={() => remove(r)}>
+                          <button type="button" className="btn btn-ghost btn-danger" onClick={() => remove(r)}>
                             Delete receipt
                           </button>
                         </div>

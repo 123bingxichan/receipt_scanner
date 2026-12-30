@@ -6,8 +6,8 @@ export const REVEAL = 92;
 /** Travel before a touch counts as a swipe or a scroll, so a tap can wobble. */
 const SLOP = 8;
 
-/** Speed (px per ms) at which a flick decides, however short it was. */
-const FLICK = 0.35;
+/** Speed (px per ms) at which a flick decides, however short it was. Easy to reach: opening a card changes nothing. */
+const FLICK = 0.2;
 
 /** Whether a touch is moving sideways or scrolling the page; null while it's too early to tell. */
 export function swipeAxis(dx: number, dy: number): "x" | "y" | null {

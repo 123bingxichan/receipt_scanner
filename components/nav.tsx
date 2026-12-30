@@ -48,13 +48,7 @@ export function Nav() {
             className={scan ? "tab-scan" : undefined}
             aria-current={isActive(pathname, href) ? "page" : undefined}
           >
-            {scan ? (
-              <span className="tab-scan-btn">
-                <Icon size={22} />
-              </span>
-            ) : (
-              <Icon size={22} />
-            )}
+            <Icon size={22} />
             {label}
           </Link>
         ))}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AlertIcon, CameraIcon, CheckIcon, UploadIcon } from "@/components/icons";
+import { WaitingForReview } from "@/components/receipts-page";
 import { ReviewReceipt } from "@/components/review-receipt";
 import { Card, Loading, PageHead } from "@/components/ui";
 import { readJson } from "@/lib/client/fetch";
@@ -141,11 +142,11 @@ export function ScanPage() {
           <button type="button" className="scan-action" onClick={() => uploadRef.current?.click()}>
             <UploadIcon size={24} />
             <span>
-              Choose a photo
+              Choose a photo<span className="drop-note">, or drop it here</span>
               <small>JPEG, PNG, WebP or HEIC, up to 10 MB.</small>
             </span>
           </button>
-          <p className="dropzone-hint">or drop a photo here</p>
+          <WaitingForReview />
         </div>
       ) : null}
 

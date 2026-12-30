@@ -10,8 +10,12 @@ describe("itemNames", () => {
 
   it("falls back to the full name, then to the receipt's text", () => {
     expect(itemNames({ productName: "Oden set", name: "ODEN 1PK" })).toEqual({ title: "Oden set", detail: "ODEN 1PK" });
-    expect(itemNames({ name: "BAG FEE." })).toEqual({ title: "BAG FEE.", detail: undefined });
-    expect(itemNames({ shortName: "  ", productName: "", name: "LIME EACH" }).title).toBe("LIME EACH");
+    expect(itemNames({ shortName: "  ", productName: "", name: "bottle Deposl1" })).toEqual({ title: "bottle Deposl1", detail: undefined });
+  });
+
+  it("doesn't shout when the receipt's text is all there is", () => {
+    expect(itemNames({ name: "MAGURO ZANMAI GUMMY" }).title).toBe("Maguro zanmai gummy");
+    expect(itemNames({ name: "" }).title).toBe("");
   });
 
   it("never shows the same text twice", () => {
