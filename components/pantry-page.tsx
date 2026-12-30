@@ -129,10 +129,7 @@ export function PantryPage() {
   const usedUp = (item: PantryItem) =>
     act(() => sendJson("/api/pantry/uses", "POST", { productKey: item.key, usedAt: new Date(wallNow()).toISOString() }));
   const undo = (use: PantryUseRecord) =>
-    act(async () => {
-      const res = await fetch(`/api/pantry/uses/${use.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Couldn't undo that");
-    });
+    act(() => sendJson(`/api/pantry/uses/${use.id}`, "DELETE"));
 
   if (loading && !data) return <Loading />;
 

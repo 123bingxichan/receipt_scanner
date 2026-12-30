@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { refreshSession } from "@/lib/client/auth";
 
 /**
  * Things every page needs in the installed app: a notice when the phone is offline, the small service
@@ -24,9 +25,8 @@ export function AppShellEffects() {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
-    // Only the browser can renew the cookie, so ask once per launch.
     if (!/^\/(sign-|forgot-|set-)/.test(window.location.pathname)) {
-      fetch("/api/auth/get-session").catch(() => undefined);
+      void refreshSession();
     }
   }, []);
 

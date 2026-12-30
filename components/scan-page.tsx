@@ -31,7 +31,7 @@ export function ScanPage() {
   // Open a scan that was left unreviewed (from the Receipts screen).
   useEffect(() => {
     if (!reviewId) return;
-    fetch(`/api/receipts/${reviewId}`)
+    apiFetch(`/api/receipts/${reviewId}`)
       .then(async (res) => {
         const data = await readJson<{ receipt?: ReceiptRecord }>(res);
         if (!res.ok || !data.receipt) throw new Error(data.error ?? "Could not open that receipt");

@@ -79,8 +79,12 @@ export function RecipeDetail({ id }: { id: string }) {
 
   async function remove() {
     if (!recipe || !window.confirm(`Delete “${recipe.name}”? This can't be undone.`)) return;
-    await fetch(`/api/recipes/${id}`, { method: "DELETE" });
-    router.push("/recipes");
+    try {
+      await sendJson(`/api/recipes/${id}`, "DELETE");
+      router.push("/recipes");
+    } catch (e) {
+      setCookNote(e instanceof Error ? e.message : "Could not delete the recipe");
+    }
   }
 
   if (loading && !data) return <Loading />;

@@ -11,10 +11,18 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   }
 }
 
+let returnTo: string | null = null;
+
+/** Where to come back to if the session ends, when that isn't simply this page's address. Null to clear. */
+export function setReturnTo(path: string | null) {
+  returnTo = path;
+}
+
 /** Parse a JSON body, tolerating empty or non-JSON error responses. A session that ended goes to sign-in. */
 export async function readJson<T = Record<string, unknown>>(res: Response): Promise<T & { error?: string }> {
   if (res.status === 401 && typeof window !== "undefined") {
-    window.location.replace(`/sign-in?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    const here = returnTo ?? window.location.pathname + window.location.search;
+    window.location.replace(`/sign-in?next=${encodeURIComponent(here)}`);
   }
   return res.json().catch(() => ({}) as T & { error?: string });
 }

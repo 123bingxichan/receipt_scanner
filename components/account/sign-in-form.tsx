@@ -2,6 +2,7 @@
 
 import { AuthForm, EmailField, PasswordField } from "@/components/account/form";
 import { authRequest, leaveTo } from "@/lib/client/auth";
+import { apiFetch } from "@/lib/client/fetch";
 
 export function SignInForm({ next, google }: { next: string; google: boolean }) {
   return (
@@ -33,14 +34,14 @@ function GoogleButton({ next }: { next: string }) {
       <div className="auth-or">or</div>
       <button
         type="button"
-        className="btn auth-submit"
+        className="btn btn-lg auth-submit"
         onClick={async () => {
-          const response = await fetch("/api/auth/sign-in/social", {
+          const response = await apiFetch("/api/auth/sign-in/social", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ provider: "google", callbackURL: next, errorCallbackURL: "/sign-in" })
-          });
-          const { url } = (await response.json().catch(() => ({}))) as { url?: string };
+          }).catch(() => null);
+          const { url } = ((await response?.json().catch(() => null)) ?? {}) as { url?: string };
           leaveTo(url?.startsWith("https://accounts.google.com/") ? url : "/sign-in?error=google");
         }}
       >
