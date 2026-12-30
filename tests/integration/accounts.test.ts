@@ -147,6 +147,19 @@ run("accounts", () => {
       expect((await auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode: INVITE } })).status).toBe(429);
     });
 
+    it("counts guesses of the code sent all at once, but not the right code", async () => {
+      const people = Array.from({ length: 3 }, () => newEmail());
+      approve(...people);
+      const signUp = async (email: string, inviteCode: string) =>
+        (await auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode } })).status;
+      for (let i = 0; i < 29; i++) expect(await signUp(people[0], "wrong")).toBe(400);
+      // One try is left, and using the right code gives it back each time.
+      expect(await signUp(people[0], INVITE)).toBe(200);
+      expect(await signUp(people[1], INVITE)).toBe(200);
+      const statuses = await Promise.all(Array.from({ length: 20 }, (_, i) => signUp(people[2], `guess-${i}`)));
+      expect(statuses.sort()).toEqual([400, ...Array(19).fill(429)]);
+    });
+
     it("is closed without a code or email set up, and refuses short passwords", async () => {
       const email = newEmail();
       approve(email);
@@ -274,6 +287,33 @@ run("accounts", () => {
       for (let i = 0; i < 20; i++) expect((await auth("sign-in/email", { body: { email, password: `wrong-${i}-guess` } })).status).toBe(401);
       expect((await auth("sign-in/email", { body: { email, password } })).status).toBe(429);
       expect((await auth("sign-in/email", { body: { email: other, password: otherPassword } })).status).toBe(200);
+    });
+
+    it("counts guesses sent all at once, for a device of the person's as for anyone else", async () => {
+      const email = newEmail();
+      approve(email);
+      const { cookie } = await join(email);
+      const outcomes = async (address: string, tries: number, cookies?: string) => {
+        const replies = await Promise.all(
+          Array.from({ length: tries }, () => auth("sign-in/email", { cookie: cookies, body: { email: address, password: randomPassword() } }))
+        );
+        const seen = await Promise.all(replies.map(async (r) => `${r.status} ${(await r.json()).code}`));
+        return Object.fromEntries([...new Set(seen)].sort().map((reply) => [reply, seen.filter((other) => other === reply).length]));
+      };
+      const answers = { "401 INVALID_EMAIL_OR_PASSWORD": 20, "429 TOO_MANY_ATTEMPTS": 20 };
+      expect(await outcomes(email, 40)).toEqual(answers);
+      expect(await outcomes(randomEmail(), 40)).toEqual(answers);
+      expect(await outcomes(email, 25, cookie)).toEqual({ "401 INVALID_EMAIL_OR_PASSWORD": 10, "429 TOO_MANY_ATTEMPTS": 15 });
+    });
+
+    it("doesn't count the right password, even among wrong ones", async () => {
+      const email = newEmail();
+      approve(email);
+      const { password } = await join(email);
+      const statuses = async (passwords: string[]) =>
+        (await Promise.all(passwords.map((word) => auth("sign-in/email", { body: { email, password: word } })))).map((r) => r.status);
+      expect(await statuses([...Array.from({ length: 19 }, randomPassword), password])).toEqual([...Array(19).fill(401), 200]);
+      for (let i = 0; i < 25; i++) expect(await statuses([password])).toEqual([200]);
     });
 
     it("lets a device that has signed in before past that pause, with only a few tries of its own", async () => {
@@ -592,10 +632,12 @@ run("accounts", () => {
     });
 
     it("lets exactly the allowed number through when they all arrive at once", async () => {
-      const { consume } = await import("@/lib/auth/limits");
+      const { consume, spend } = await import("@/lib/auth/limits");
       const key = `burst:${randomPassword()}`;
       const results = await Promise.all(Array.from({ length: 25 }, () => consume(key, 7, 60)));
       expect(results.filter((r) => r.allowed)).toHaveLength(7);
+      const scans = await Promise.all(Array.from({ length: 15 }, () => spend("scan", key)));
+      expect(scans.filter((scan) => scan.refused === null)).toHaveLength(6);
     });
 
     it("stores no addresses in the counters", async () => {

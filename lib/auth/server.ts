@@ -17,7 +17,7 @@ import {
   signUpMode
 } from "@/lib/auth/config";
 import { passwordLinkEmail, sendEmail } from "@/lib/auth/email";
-import { clearLimit, consume, isOver } from "@/lib/auth/limits";
+import { clearLimit, consume, giveBack } from "@/lib/auth/limits";
 import { prisma } from "@/lib/db/client";
 import { getStorage } from "@/lib/storage";
 import { isStorable } from "@/lib/storable";
@@ -174,22 +174,23 @@ function createAuth() {
           throw new APIError("BAD_REQUEST", { code: "INVALID_TEXT", message: "That has a character in it that can't be used." });
         }
 
+        // Every try counts before the password is looked at, so guesses sent all at once can't all get in under the
+        // limit. The hook below takes the count away again when the password was right.
         if (ctx.path === "/sign-in/email") {
           const failures = failuresOf(normalizeEmail(String(ctx.body?.email ?? "")), ctx.getCookie(ctx.context.createAuthCookie("device").name));
-          const over = await isOver(failures.key, failures.max);
-          if (!over.allowed) throw tooMany(over.retryAfter);
+          const { allowed, retryAfter } = await consume(failures.key, failures.max, failures.window);
+          if (!allowed) throw tooMany(retryAfter);
         }
 
         if (ctx.path === "/sign-up/email") {
           const { inviteCode, ...body } = (ctx.body ?? {}) as Record<string, unknown>;
           const expected = process.env.SIGNUP_INVITE_CODE?.trim();
           if (signUpMode() !== "invite" || !expected) throw signUpRefused();
-          const over = await isOver("invite-codes:everyone", WRONG_CODES.max);
-          if (!over.allowed) throw tooMany(over.retryAfter);
-          if (!sameText(String(inviteCode ?? "").trim(), expected)) {
-            await consume("invite-codes:everyone", WRONG_CODES.max, WRONG_CODES.window);
-            throw signUpRefused();
-          }
+          // Counted first here too, and given back for the right code.
+          const { allowed, retryAfter } = await consume("invite-codes:everyone", WRONG_CODES.max, WRONG_CODES.window);
+          if (!allowed) throw tooMany(retryAfter);
+          if (!sameText(String(inviteCode ?? "").trim(), expected)) throw signUpRefused();
+          await giveBack("invite-codes:everyone");
           const email = normalizeEmail(String(body.email ?? ""));
           const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
           if (!isApproved(email) || taken) throw signUpRefused();
@@ -214,13 +215,10 @@ function createAuth() {
         if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-up/email") return;
         const email = normalizeEmail(String(ctx.body?.email ?? ""));
         const device = ctx.context.createAuthCookie("device", { maxAge: 365 * DAY });
-        if (ctx.context.newSession) ctx.setCookie(device.name, deviceMark(email), device.attributes);
-
-        if (ctx.path === "/sign-in/email") {
-          const failures = failuresOf(email, ctx.getCookie(device.name));
-          if (ctx.context.newSession) await clearLimit(failures.key);
-          else await consume(failures.key, failures.max, failures.window);
-        } else if ((ctx.context.returned as { statusCode?: number } | undefined)?.statusCode === 422) {
+        if (ctx.context.newSession) {
+          if (ctx.path === "/sign-in/email") await clearLimit(failuresOf(email, ctx.getCookie(device.name)).key);
+          ctx.setCookie(device.name, deviceMark(email), device.attributes);
+        } else if (ctx.path === "/sign-up/email" && (ctx.context.returned as { statusCode?: number } | undefined)?.statusCode === 422) {
           // Two sign-ups for one address at once: the library's own answer would say that it's taken.
           throw signUpRefused();
         }

@@ -18,7 +18,8 @@ const storedKey = (key: string) => `${key.split(":")[0]}:${createHash("sha256").
 
 /**
  * Count one use of `key` and say whether it is within `max` per `windowSeconds`. One SQL statement, so
- * simultaneous requests on different servers can't slip past the limit between a read and a write.
+ * simultaneous requests on different servers can't slip past the limit between a read and a write. Always call it
+ * before doing what is limited, never after; if that turns out not to count, use `giveBack` or `clearLimit`.
  */
 export async function consume(key: string, max: number, windowSeconds: number): Promise<LimitResult> {
   if (limitsOff()) return { allowed: true, retryAfter: 0 };
@@ -39,22 +40,15 @@ export async function consume(key: string, max: number, windowSeconds: number): 
   };
 }
 
-/** Whether `key` is already over `max`, without counting this look. */
-export async function isOver(key: string, max: number): Promise<LimitResult> {
-  if (limitsOff()) return { allowed: true, retryAfter: 0 };
-  const row = await prisma.rateLimit.findUnique({ where: { key: storedKey(key) } });
-  const left = row ? (row.resetAt.getTime() - Date.now()) / 1000 : 0;
-  return { allowed: !row || left <= 0 || row.count < max, retryAfter: Math.max(1, Math.ceil(left)) };
-}
-
 /** Forget the count, for example of failed sign-ins once one succeeds. */
 export async function clearLimit(key: string): Promise<void> {
   if (limitsOff()) return;
   await prisma.rateLimit.deleteMany({ where: { key: storedKey(key) } });
 }
 
-/** Give back a use that turned out to cost nothing. */
-async function giveBack(key: string): Promise<void> {
+/** Give back a use that turned out not to count, such as a right guess or a scan that cost nothing. */
+export async function giveBack(key: string): Promise<void> {
+  if (limitsOff()) return;
   await prisma.rateLimit.updateMany({ where: { key: storedKey(key), count: { gt: 0 } }, data: { count: { decrement: 1 } } });
 }
 

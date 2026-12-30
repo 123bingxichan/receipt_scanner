@@ -15,7 +15,8 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - **Photos** are in a private bucket, reached only by the server, and served only to their owner.
 - **Uploads** are identified by content, limited in size and pixels before opening, and redrawn as a new JPEG. That
   drops location data and anything hidden in the file.
-- **Limits**, counted in the database: sign-in tries, invite codes, password links, scans and price estimates. Password
+- **Limits**, counted in the database: sign-in tries, invite codes, password links, scans and price estimates. A try
+  counts before it is checked, so sending many at once doesn't get around a limit, and a right one is given back. Password
   links are limited per person as well as per internet address, and the answer doesn't say when that limit is reached.
 - **Input.** Text and numbers the database can't hold are refused (`lib/storable.ts`).
 - **The browser** runs only the app's own scripts (content security policy), and other sites can't frame the app or
@@ -45,6 +46,7 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - Wrap API routes in `withApiErrors`. Add `{ limit: ... }` if they use OCR or Gemini.
 - Call `requirePageUser` first in every page.
 - Limit every query by the signed-in user's ID.
+- Call `consume` before the thing it limits, not after.
 - In the browser, call the API through `lib/client/fetch.ts`. It sends an expired session to sign-in and back again.
 - Anything about receipts kept in the browser goes through `lib/client/drafts.ts`, so that signing out removes it.
 - Enable row level security in the migration that adds a table.
