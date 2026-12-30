@@ -115,6 +115,27 @@ run("learning from corrections", () => {
     }
   });
 
+  it("says when the item lookup did not answer, in the scan's response only", async () => {
+    vi.stubEnv("DEFAULT_USER_EMAIL", gemini);
+    vi.stubEnv("ITEM_LOOKUP", "auto");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: { message: "bad key" } }, { status: 403 })));
+    try {
+      const receipt = await scan();
+      expect(receipt.lookupUnavailable).toBe(true);
+      expect(receipt.items).toHaveLength(5);
+      const { GET } = await import("@/app/api/receipts/[id]/route");
+      const later = await (await GET(json(`/api/receipts/${receipt.id}`, "GET"), ctx(receipt.id))).json();
+      expect(later.receipt.lookupUnavailable).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllGlobals();
+      vi.stubEnv("ITEM_LOOKUP", "off");
+    }
+    expect((await scan()).lookupUnavailable).toBe(false);
+  });
+
   it("keeps the original guess through edits, reordering, removals and items added by hand", async () => {
     vi.stubEnv("DEFAULT_USER_EMAIL", edits);
     const { prisma } = await import("@/lib/db/client");

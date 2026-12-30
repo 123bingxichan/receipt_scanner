@@ -4,12 +4,13 @@ import type { ExtractedReceipt } from "@/lib/receipts/extract";
 
 /** Add what each item really is, its everyday name, its package size and a better category, where the lookup finds them. */
 export async function enrichReceipt(receipt: ExtractedReceipt): Promise<ExtractedReceipt> {
-  const identities = await identifyItems(
+  const { found: identities, unavailable } = await identifyItems(
     receipt.items.map((i) => ({ description: i.description, totalCents: i.totalCents, quantityText: i.quantityText })),
     receipt.merchantName
   );
   return {
     ...receipt,
+    lookupUnavailable: unavailable,
     items: receipt.items.map((item, n) => {
       const found = identities[n];
       if (!found) return item;

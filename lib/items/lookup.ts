@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { askGemini, geminiSearchOn, jsonArrayIn } from "@/lib/gemini";
+import { askGemini, geminiConfigured, geminiSearchOn, jsonArrayIn } from "@/lib/gemini";
 import { shortNameFor } from "@/lib/items/short-name";
 import type { ItemCategory } from "@/lib/types";
 
@@ -26,44 +26,63 @@ export interface ItemToIdentify {
 
 const CATEGORIES = ["produce", "pantry", "junk_food", "household", "protein", "dairy", "beverage", "other"] as const;
 
+export interface LookupResult {
+  /** One per item, in order; null where it couldn't be identified. */
+  found: Array<ItemIdentity | null>;
+  /** Gemini is set up but didn't answer, so names, amounts and categories are poorer than usual. */
+  unavailable: boolean;
+}
+
+/** The whole lookup, so that a scan, reading the photo included, fits in a serverless function's time limit. */
+const LOOKUP_BUDGET_MS = 25_000;
+const GEMINI_BUDGET_MS = 20_000;
+
 /**
  * Look up what each receipt line is. Tries Gemini (one call for the whole receipt; Google Search too if GEMINI_SEARCH=on)
  * when GEMINI_API_KEY is set, then Open Food Facts for anything still unknown. Never throws: an item
  * that can't be identified comes back as null and keeps its keyword-based category.
  */
-export async function identifyItems(items: ItemToIdentify[], store: string | null): Promise<Array<ItemIdentity | null>> {
-  const mode = process.env.ITEM_LOOKUP ?? "auto";
-  if (mode === "off" || !items.length) return items.map(() => null);
+export async function identifyItems(items: ItemToIdentify[], store: string | null): Promise<LookupResult> {
+  const deadline = Date.now() + LOOKUP_BUDGET_MS;
+  let found: Array<ItemIdentity | null> = items.map(() => null);
+  let unavailable = false;
+  if (process.env.ITEM_LOOKUP === "off" || !items.length) return { found, unavailable };
 
-  const found: Array<ItemIdentity | null> = items.map(() => null);
-  if (process.env.GEMINI_API_KEY) {
+  if (geminiConfigured()) {
     try {
-      (await identifyWithGemini(items, store)).forEach((identity, i) => (found[i] = identity));
+      const reply = await askGemini(geminiPrompt(items, store, geminiSearchOn()), { budgetMs: GEMINI_BUDGET_MS });
+      if (!geminiRows(reply).length) throw new Error("the reply was not a list of items");
+      found = parseGeminiAnswer(reply, items.length);
     } catch (error) {
+      unavailable = true;
       console.warn("Item lookup with Gemini failed:", error instanceof Error ? error.message : error);
     }
   }
 
   const missing = items.map((_, i) => i).filter((i) => !found[i]);
   await forEachLimited(missing, 3, async (i) => {
-    found[i] = await searchOpenFoodFacts(items[i].description).catch(() => null);
+    const left = deadline - Date.now();
+    if (left > 0) found[i] = await searchOpenFoodFacts(items[i].description, Math.min(left, 8_000)).catch(() => null);
   });
-  return found;
+  return { found, unavailable };
 }
 
 // ---------- Gemini ----------
 
-const geminiAnswer = z.array(
-  z.object({
-    i: z.number().int(),
-    product: z.string().nullable(),
-    short: z.string().nullable().optional(),
-    size: z.string().nullable().optional(),
-    guess: z.string().nullable().optional(),
-    grams: z.number().nullable().optional(),
-    category: z.string().nullable().optional()
-  })
-);
+const geminiRow = z.object({
+  i: z.number().int(),
+  product: z.string().nullable(),
+  short: z.string().nullable().optional(),
+  size: z.string().nullable().optional(),
+  guess: z.string().nullable().optional(),
+  grams: z.number().nullable().optional(),
+  category: z.string().nullable().optional()
+});
+
+/** The usable rows in the model's reply, ignoring any prose or code fences around them. */
+function geminiRows(text: string) {
+  return (jsonArrayIn(text) ?? []).flatMap((raw) => geminiRow.safeParse(raw).data ?? []);
+}
 
 function geminiPrompt(items: ItemToIdentify[], store: string | null, search: boolean): string {
   const lines = items.map(
@@ -87,16 +106,10 @@ Lines (text | price | weight if printed):
 ${lines.join("\n")}`;
 }
 
-async function identifyWithGemini(items: ItemToIdentify[], store: string | null): Promise<Array<ItemIdentity | null>> {
-  return parseGeminiAnswer(await askGemini(geminiPrompt(items, store, geminiSearchOn())), items.length);
-}
-
-/** Read the JSON array out of the model's reply, ignoring any prose or code fences around it. */
+/** What the model's reply says about each of `count` items. */
 export function parseGeminiAnswer(text: string, count: number): Array<ItemIdentity | null> {
   const result: Array<ItemIdentity | null> = Array.from({ length: count }, () => null);
-  const parsed = geminiAnswer.safeParse(jsonArrayIn(text));
-  if (!parsed.success) return result;
-  for (const row of parsed.data) {
+  for (const row of geminiRows(text)) {
     const product = row.product?.trim();
     if (row.i < 0 || row.i >= count || !product) continue;
     result[row.i] = {
@@ -135,7 +148,7 @@ const stem = (w: string) => (w.length > 3 ? w.replace(/(?:es|s)$/, "") : w);
  * Search Open Food Facts, accepting a product only when its name says no more and no less than the
  * receipt does (brand and words in parentheses aside). "FAIRLIFE MILK" must not become chocolate milk.
  */
-export async function searchOpenFoodFacts(description: string): Promise<ItemIdentity | null> {
+export async function searchOpenFoodFacts(description: string, timeoutMs = 8_000): Promise<ItemIdentity | null> {
   const all = wordsOf(description);
   const receiptWords = all.filter((w) => !NOISE.has(w));
   if (!receiptWords.length) return null;
@@ -150,7 +163,7 @@ export async function searchOpenFoodFacts(description: string): Promise<ItemIden
   url.searchParams.set("fields", "product_name,brands,quantity,categories_tags");
   const response = await fetch(url, {
     headers: { "User-Agent": "receipt-scan/0.1 (self-hosted receipt tracker)" },
-    signal: AbortSignal.timeout(8_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   if (!response.ok) return null;
   const hits = z.object({ hits: z.array(z.unknown()) }).parse(await response.json()).hits;

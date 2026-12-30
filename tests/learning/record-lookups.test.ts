@@ -16,7 +16,7 @@ const saved = (found: ItemIdentity | null) =>
 
 /** Ask Gemini only. An incomplete answer fails here instead of being saved as "not found". */
 async function ask(items: ItemToIdentify[], store: string | null) {
-  const found = await identifyItems(items, store);
+  const { found } = await identifyItems(items, store);
   expect(found.filter(Boolean).length).toBeGreaterThan(items.length * 0.8);
   return found.map(saved);
 }

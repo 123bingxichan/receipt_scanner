@@ -57,7 +57,8 @@ export const POST = withApiErrors(async (request: NextRequest) => {
       rawText,
       extracted
     });
-    return NextResponse.json({ receipt: toReceiptRecord(row) }, { status: 201 });
+    const receipt = { ...toReceiptRecord(row), lookupUnavailable: extracted.lookupUnavailable };
+    return NextResponse.json({ receipt }, { status: 201 });
   } catch (error) {
     await storage.remove(imageKey);
     throw error;

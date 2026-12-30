@@ -27,6 +27,8 @@ export interface ExtractedReceipt {
   taxCents: number | null;
   totalCents: number | null;
   items: ExtractedItem[];
+  /** The item lookup was tried but didn't answer; filled in by the item lookup. */
+  lookupUnavailable?: boolean;
 }
 
 const GRAMS_PER_UNIT: Record<string, number> = { lb: 453.592, kg: 1000, oz: 28.3495 };
