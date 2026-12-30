@@ -25,6 +25,8 @@
     "account": "vite-node --config vitest.config.ts scripts/account.ts"
   },
   "dependencies": {
+    "@fontsource-variable/red-hat-display": "^6.0.0",
+    "@fontsource-variable/red-hat-text": "^6.0.0",
     "@prisma/client": "^5.22.0",
     "better-auth": "^1.7.32",
     "heic-decode": "^2.1.0",

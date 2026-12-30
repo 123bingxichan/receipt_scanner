@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { CategoryIcon } from "@/components/icons";
 import { categoryColor, categoryLabel, formatUsd, formatUsdCompact } from "@/lib/format";
 import type { ItemCategory } from "@/lib/types";
 
@@ -23,7 +24,12 @@ function niceMax(max: number): number {
 }
 
 /** One series of columns over time, with a hover/focus tooltip and a table view. */
-export function ColumnChart({ columns, label }: { columns: Column[]; label: string }) {
+export function ColumnChart({ columns, label, controls }: {
+  columns: Column[];
+  label: string;
+  /** Shown under the chart, beside the table switch. */
+  controls?: ReactNode;
+}) {
   const [active, setActive] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
   const top = niceMax(Math.max(0, ...columns.map((c) => c.cents)));
@@ -33,11 +39,6 @@ export function ColumnChart({ columns, label }: { columns: Column[]; label: stri
 
   return (
     <div>
-      <div className="row" style={{ justifyContent: "flex-end", marginTop: -8, marginBottom: 6 }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsTable((v) => !v)}>
-          {asTable ? "Show chart" : "Show table"}
-        </button>
-      </div>
       {asTable ? (
         <div className="table-wrap">
           <table className="table">
@@ -77,6 +78,7 @@ export function ColumnChart({ columns, label }: { columns: Column[]; label: stri
                   key={c.key}
                   type="button"
                   className="col"
+                  data-active={i === active}
                   aria-label={`${c.title}: ${formatUsd(c.cents)}`}
                   onMouseEnter={() => setActive(i)}
                   onFocus={() => setActive(i)}
@@ -91,44 +93,44 @@ export function ColumnChart({ columns, label }: { columns: Column[]; label: stri
               <div
                 className="tooltip"
                 style={{
-                  left: `${((active + 0.5) / columns.length) * 100}%`,
+                  // Kept inside the plot, so the first and last bars' labels aren't cut off.
+                  left: `clamp(56px, ${((active + 0.5) / columns.length) * 100}%, calc(100% - 56px))`,
                   top: `${100 - (columns[active].cents / top) * 100}%`
                 }}
               >
                 <strong>{formatUsd(columns[active].cents)}</strong>
-                <span className="muted">{columns[active].title}</span>
+                {columns[active].title}
               </div>
             ) : null}
           </div>
         </div>
       )}
+      <div className="chart-foot">
+        {controls}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsTable((v) => !v)}>
+          {asTable ? "Show chart" : "Show table"}
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Spend per category as horizontal bars, largest first; the value sits at each bar's tip. */
+/** Spend per category, largest first: name, share and amount over a bar scaled to the largest. */
 export function CategoryBars({ rows }: { rows: Array<{ category: ItemCategory; cents: number }> }) {
   const max = Math.max(1, ...rows.map((r) => r.cents));
   const total = rows.reduce((s, r) => s + r.cents, 0) || 1;
   return (
     <div className="hbars">
       {rows.map((r) => (
-        <div
-          className="hbar"
-          key={r.category}
-          title={`${categoryLabel(r.category)}: ${formatUsd(r.cents)} (${Math.round((r.cents / total) * 100)}%)`}
-        >
-          <div className="row small" style={{ gap: 7, fontWeight: 600 }}>
-            <span className="dot" style={{ background: categoryColor(r.category) }} />
-            {categoryLabel(r.category)}
-            <span className="faint" style={{ fontWeight: 500 }}>
-              {Math.round((r.cents / total) * 100)}%
-            </span>
+        <div className="hbar" key={r.category}>
+          <div className="hbar-head">
+            <CategoryIcon category={r.category} />
+            <span>{categoryLabel(r.category)}</span>
+            <span className="hbar-share">{Math.round((r.cents / total) * 100)}%</span>
+            <span className="hbar-value">{formatUsd(r.cents)}</span>
           </div>
           <div className="hbar-track">
-            {/* Proportional to the largest, leaving room for the value at the tip. */}
-            <div className="hbar-fill" style={{ width: `calc(${(r.cents / max).toFixed(4)} * (100% - 80px))` }} />
-            <span className="hbar-value">{formatUsd(r.cents)}</span>
+            <div className="hbar-fill" style={{ width: `${((r.cents / max) * 100).toFixed(2)}%`, background: categoryColor(r.category) }} />
           </div>
         </div>
       ))}

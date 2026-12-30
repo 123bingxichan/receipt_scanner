@@ -16,7 +16,7 @@ export function RecipesPage() {
     <div className="page">
       <PageHead
         title="Recipes"
-        sub="What a dish costs to make, from your own receipts and local store prices."
+        sub="What each dish costs to make."
         actions={
           <Link href="/recipes/new" className="btn btn-primary">
             <PlusIcon size={18} /> New recipe
@@ -34,28 +34,26 @@ export function RecipesPage() {
           </Empty>
         </Card>
       ) : (
-        <div className="grid-3">
+        <div className="grid-2">
           {recipes.map((r) => {
             const e = r.estimate;
             const fromReceipts = e?.ingredients.filter((x) => x.source?.kind === "purchase").length ?? 0;
             return (
               <Link key={r.id} href={`/recipes/${r.id}`} className="card recipe-card">
-                <div>
-                  <div className="card-title">{r.name}</div>
+                <div className="list-main">
+                  <h2 className="card-title">{r.name}</h2>
                   <div className="card-sub">
                     Serves {r.servings} · {pluralize(e?.ingredients.length ?? 0, "ingredient")}
                   </div>
-                </div>
-                <div>
-                  <div className="eyebrow">Per serving</div>
-                  <div style={{ fontSize: 34, fontWeight: 760, letterSpacing: "-0.03em" }}>
-                    {e ? formatUsd(Math.round(e.totalCents / r.servings)) : "—"}
+                  <div className="card-sub">
+                    {e ? `${formatUsd(e.totalCents)} for the whole recipe` : "Not priced yet"}
+                    {fromReceipts ? ` · ${fromReceipts} from your receipts` : ""}
                   </div>
-                  <div className="muted small">{e ? `${formatUsd(e.totalCents)} for the whole recipe` : "Not priced yet"}</div>
-                </div>
-                <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                  {fromReceipts ? <span className="badge badge-accent">{fromReceipts} from your receipts</span> : null}
                   {e?.unpriced ? <span className="badge badge-warn">{e.unpriced} not priced</span> : null}
+                </div>
+                <div className="recipe-cost">
+                  <div className="figure">{e ? formatUsd(Math.round(e.totalCents / r.servings)) : "—"}</div>
+                  <div className="card-sub">per serving</div>
                 </div>
               </Link>
             );

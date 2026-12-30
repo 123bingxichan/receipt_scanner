@@ -142,35 +142,33 @@ export function RecipeDetail({ id }: { id: string }) {
           <div>
             <div className="eyebrow">Cost per serving</div>
             <div className="hero-figure">{e ? formatUsd(Math.round(e.totalCents / n)) : "—"}</div>
-            <div className="hero-delta">{e ? `${formatUsd(e.totalCents)} for the whole recipe` : "Not priced yet"}</div>
-            <div className="row" style={{ marginTop: 16, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={cooked} disabled={cooking}>
-                I made this
-              </button>
-              {cookApi.data?.cooked.count ? (
-                <>
-                  <span className="muted small">
-                    Made {cookApi.data.cooked.count}× · last {formatDate(cookApi.data.cooked.lastAt!)}
-                  </span>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={undoCooked} disabled={cooking}>
-                    Undo last
-                  </button>
-                </>
-              ) : (
-                <span className="muted small">Takes what it uses out of your pantry.</span>
-              )}
-            </div>
-            {cookNote ? (
-              <div className="small" style={{ marginTop: 8 }} role="status">
-                {cookNote}
-              </div>
-            ) : null}
+            {e ? null : <div className="hero-delta">Not priced yet</div>}
           </div>
           <div className="field">
             Servings
             <Stepper label="Servings" value={n} onChange={changeServings} />
           </div>
         </div>
+        <div className="made-row">
+          <button type="button" className="btn btn-primary" onClick={cooked} disabled={cooking}>
+            I made this
+          </button>
+          <span className="muted small">
+            {cookApi.data?.cooked.count
+              ? `Made ${cookApi.data.cooked.count}×, last on ${formatDate(cookApi.data.cooked.lastAt!)}`
+              : "Takes what it uses out of your pantry."}
+          </span>
+          {cookApi.data?.cooked.count ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={undoCooked} disabled={cooking}>
+              Undo last
+            </button>
+          ) : null}
+        </div>
+        {cookNote ? (
+          <p className="small" style={{ marginTop: 10 }} role="status">
+            {cookNote}
+          </p>
+        ) : null}
       </Card>
 
       {e ? (
@@ -189,7 +187,7 @@ export function RecipeDetail({ id }: { id: string }) {
           ) : null}
           <Card
             title="Where the cost goes"
-            sub="Your receipts first; otherwise a typical Berkeley Trader Joe's or Safeway price."
+            sub="From your receipts where possible, otherwise typical Trader Joe's and Safeway prices."
             actions={
               <button type="button" className="btn btn-sm" onClick={refresh} disabled={refreshing}>
                 <RefreshIcon size={16} /> {refreshing ? "Pricing…" : "Refresh prices"}

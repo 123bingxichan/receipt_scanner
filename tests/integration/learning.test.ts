@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { pngFile } from "../helpers/photo";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReceiptItem, ReceiptRecord } from "@/lib/types";
+import { pngFile } from "../helpers/photo";
 
 // Runs only when a real Postgres is available: RUN_DB_TESTS=1 npm test
 // Scan, correct, approve, scan again, through the real routes (mock OCR, lookups off, real database).
