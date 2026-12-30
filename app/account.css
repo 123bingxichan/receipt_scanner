@@ -21,8 +21,10 @@
 }
 
 .auth-title {
-  font-size: 24px;
-  letter-spacing: -0.02em;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
 }
 
 .auth-sub,
@@ -34,41 +36,49 @@
 }
 
 .auth-note a {
-  color: var(--accent);
-  font-weight: 600;
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .auth-form {
   display: grid;
-  gap: 16px;
+  gap: 10px;
 }
 
-.auth-form .input {
-  box-sizing: border-box;
-  height: 48px;
+.auth-form .well {
+  min-height: 58px;
+}
+
+.auth-form .well input {
+  min-height: 26px;
   /* Below 16px, iPhones zoom the page in when a field is tapped. */
-  font-size: 16px;
+  font-size: 17px;
+  font-weight: 550;
 }
 
 .auth-submit {
   width: 100%;
-  height: 48px;
-  font-size: 16px;
+  margin-top: 4px;
 }
 
 .auth-show {
   border: 0;
   background: none;
-  padding: 6px 0 6px 16px;
-  margin: -6px 0;
-  color: var(--accent);
+  padding: 8px 0 8px 24px;
+  margin: -8px 0;
+  color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .auth-hint {
-  font-weight: 500;
+  padding: 6px 11px 0;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
@@ -134,45 +144,53 @@
   padding: 4px 0 16px;
 }
 
-.account-details .auth-submit.btn-danger {
-  border-color: var(--critical);
-}
-
+/* On computers it closes the sidebar; on phones it sits at the end of the page's title line. */
 .account-link {
   position: fixed;
   z-index: 11;
-  left: 16px;
+  left: 14px;
   bottom: 24px;
-  width: calc(var(--sidebar) - 32px);
-  box-sizing: border-box;
+  width: calc(var(--sidebar) - 28px);
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-well);
   color: var(--ink-2);
   font-weight: 550;
-  font-size: 15px;
 }
 
 .account-link:hover {
-  background: var(--surface-2);
   color: var(--ink);
 }
 
 .account-link[aria-current="page"] {
-  background: var(--surface-3);
+  background: var(--surface);
   color: var(--ink);
+  font-weight: 650;
 }
 
 @media (max-width: 820px) {
+  .shell {
+    position: relative;
+  }
   .account-link {
-    position: static;
-    width: auto;
-    justify-content: flex-end;
-    padding: calc(10px + env(safe-area-inset-top)) 16px 0;
-    border-radius: 0;
-    background: none !important;
+    position: absolute;
+    left: auto;
+    bottom: auto;
+    top: calc(12px + env(safe-area-inset-top));
+    right: var(--side);
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .account-link[aria-current="page"] {
+    background: var(--ink);
+    color: var(--page);
   }
   .account-link span {
     position: absolute;
@@ -181,8 +199,20 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .account-link + .sidebar ~ .main {
-    padding-top: 4px;
+  .page-head {
+    min-height: 36px;
+    padding-right: 54px;
+  }
+  /* A review has its own header, with nothing in it that leads away by accident. */
+  .shell:has(.review) .account-link {
+    display: none;
+  }
+  /* The offline notice has already cleared the notch. */
+  .offline-bar ~ .account-link {
+    top: calc(48px + env(safe-area-inset-top));
+  }
+  .offline-bar ~ .main {
+    padding-top: 16px;
   }
 }
 

@@ -6,7 +6,7 @@ const PUBLIC_PAGES = new Set(["/sign-in", "/sign-up", "/forgot-password", "/set-
 const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/sw.js", "/offline.html", "/robots.txt", "/favicon.ico"]);
 
 const isPublic = (path: string) =>
-  PUBLIC_PAGES.has(path) || PUBLIC_FILES.has(path) || path.startsWith("/icons/") || path.startsWith("/api/auth/");
+  PUBLIC_PAGES.has(path) || PUBLIC_FILES.has(path) || path.startsWith("/icons/") || path.startsWith("/fonts/") || path.startsWith("/api/auth/");
 
 /**
  * First gate: turn away requests that carry no session at all, and set the content security policy.

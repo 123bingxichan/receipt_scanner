@@ -39,8 +39,8 @@ export const viewport: Viewport = {
   // Lets the page reach the screen's edges, so the CSS safe-area insets work in the installed app.
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f2f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" }
+    { media: "(prefers-color-scheme: light)", color: "#e9ecee" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0c0d" }
   ]
 };
 

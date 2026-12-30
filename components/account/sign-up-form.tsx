@@ -16,9 +16,9 @@ export function InviteSignUpForm({ minPassword }: { minPassword: number }) {
     >
       <EmailField />
       <PasswordField isNew min={minPassword} />
-      <label className="field">
-        Invite code
-        <input className="input" name="inviteCode" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
+      <label className="well">
+        <span className="well-label">Invite code</span>
+        <input name="inviteCode" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
       </label>
     </AuthForm>
   );

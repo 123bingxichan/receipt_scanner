@@ -106,7 +106,7 @@ describe("middleware", () => {
     expect(go("/something-new?a=1").headers.get("location")).toBe("https://receipts.example.com/sign-in?next=%2Fsomething-new%3Fa%3D1");
 
     for (const file of PUBLIC_PAGES) expect([file, go(urlOf(file)).headers.get("x-middleware-next")]).toEqual([file, "1"]);
-    for (const url of ["/sw.js", "/offline.html", "/manifest.webmanifest", "/icons/apple-touch-icon.png", "/api/auth/get-session"]) {
+    for (const url of ["/sw.js", "/offline.html", "/manifest.webmanifest", "/icons/apple-touch-icon.png", "/fonts/red-hat-text.woff2", "/api/auth/get-session"]) {
       expect([url, go(url).headers.get("x-middleware-next")]).toEqual([url, "1"]);
     }
   });

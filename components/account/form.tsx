@@ -39,7 +39,7 @@ export function AuthForm({ action, submit, busyLabel, children, danger = false }
           <AlertIcon size={18} /> <span>{error}</span>
         </div>
       ) : null}
-      <button type="submit" className={`btn auth-submit ${danger ? "btn-danger" : "btn-primary"}`} disabled={busy}>
+      <button type="submit" className={`btn btn-lg auth-submit ${danger ? "btn-danger" : "btn-primary"}`} disabled={busy}>
         {busy ? busyLabel : submit}
       </button>
     </form>
@@ -48,9 +48,9 @@ export function AuthForm({ action, submit, busyLabel, children, danger = false }
 
 export function EmailField() {
   return (
-    <label className="field">
-      Email
-      <input className="input" name="email" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
+    <label className="well">
+      <span className="well-label">Email</span>
+      <input name="email" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
     </label>
   );
 }
@@ -62,16 +62,15 @@ export function PasswordField({ name = "password", label = "Password", isNew = f
   min?: number;
 }) {
   const [shown, setShown] = useState(false);
-  return (
-    <label className="field">
-      <span className="spread">
+  const field = (
+    <label className="well">
+      <span className="well-label">
         {label}
         <button type="button" className="auth-show" onClick={() => setShown(!shown)} aria-pressed={shown}>
           {shown ? "Hide" : "Show"}
         </button>
       </span>
       <input
-        className="input"
         name={name}
         type={shown ? "text" : "password"}
         autoComplete={isNew ? "new-password" : "current-password"}
@@ -79,7 +78,13 @@ export function PasswordField({ name = "password", label = "Password", isNew = f
         maxLength={128}
         required
       />
-      {isNew && min ? <span className="auth-hint">At least {min} characters. Your phone can suggest a strong one.</span> : null}
     </label>
+  );
+  if (!isNew || !min) return field;
+  return (
+    <div>
+      {field}
+      <p className="auth-hint">At least {min} characters. Your phone can suggest a strong one.</p>
+    </div>
   );
 }
