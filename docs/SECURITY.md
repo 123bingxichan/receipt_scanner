@@ -23,7 +23,8 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - **The browser** runs only the app's own scripts (content security policy), and other sites can't frame the app or
   send changes to it. The service worker stores one offline page with its fonts, and never receipts.
 - **Unsaved review edits** stay in the browser so that a closed page or an expired session doesn't lose them. They are
-  removed on saving, signing out, deleting the account, or when someone else signs in on that device.
+  removed on saving, signing out, deleting the account, or when someone else signs in on that device, and a page the last
+  person left open can't put them back.
 - **Errors and logs** don't include receipt text, addresses, keys or database details in production.
 - **No-sign-in mode** (`LOCAL_NO_SIGN_IN`) can't work in a production build, on Vercel, or on a server that other
   devices can reach.

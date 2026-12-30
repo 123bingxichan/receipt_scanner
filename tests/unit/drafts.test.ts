@@ -66,6 +66,27 @@ describe("unsaved review edits", () => {
     expect(stored(draft)).toBeNull();
   });
 
+  it("aren't written again by a tab left open after someone else signs in, or signs out, in another one", async () => {
+    vi.resetModules();
+    const otherTab = await import("@/lib/client/drafts");
+    otherTab.claimDrafts("bob");
+    store(draft, "ann's");
+    expect(stored(draft)).toBeNull();
+    // Opening Ann's tab again finds Bob signed in, but what is on its screen is still Ann's.
+    claimDrafts("bob");
+    store(draft, "ann's");
+    expect(stored(draft)).toBeNull();
+    otherTab.store(draftKey("r2"), "bob's");
+    expect(stored(draftKey("r2"))).toBe("bob's");
+
+    otherTab.claimDrafts("ann");
+    store(draft, "ann's");
+    expect(stored(draft)).toBe("ann's");
+    otherTab.forgetDrafts();
+    store(draft, "ann's");
+    expect(stored(draft)).toBeNull();
+  });
+
   it("don't matter to a browser that blocks storage", () => {
     vi.stubGlobal("window", {
       get localStorage(): Storage {

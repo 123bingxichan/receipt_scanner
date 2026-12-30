@@ -6,6 +6,9 @@
 const PREFIX = "review-draft:";
 const OWNER = "review-drafts-owner";
 
+/** Whose receipts this page shows. Signing in or out loads a new page, so it stays the same person throughout. */
+let pageOwner: string | null = null;
+
 export const draftKey = (receiptId: string) => `${PREFIX}${receiptId}`;
 
 /** localStorage, for a browser that blocks it. */
@@ -18,6 +21,8 @@ export function stored(key: string): string | null {
 }
 
 export function store(key: string, value: string | null) {
+  // A page left open after its person signed out, or someone else signed in, must not put their edits back.
+  if (value !== null && key.startsWith(PREFIX) && pageOwner && stored(OWNER) !== pageOwner) return;
   try {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
@@ -37,6 +42,7 @@ export function forgetDrafts() {
 
 /** Call with whoever is signed in. Drops drafts left by anyone else, and keeps this person's own. */
 export function claimDrafts(userId: string) {
+  pageOwner ??= userId;
   if (stored(OWNER) === userId) return;
   forgetDrafts();
   store(OWNER, userId);
