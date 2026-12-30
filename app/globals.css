@@ -845,6 +845,15 @@ button {
   color: var(--warning);
 }
 
+/* Worth knowing, but nothing is wrong with the receipt. */
+.alert-calm {
+  background: var(--surface);
+}
+
+.alert-calm > svg {
+  color: var(--ink-2);
+}
+
 .alert-error {
   background: var(--critical-soft);
 }

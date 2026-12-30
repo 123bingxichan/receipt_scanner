@@ -269,6 +269,12 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
           </div>
         ) : null}
 
+        {receipt.lookupUnavailable ? (
+          <div className="alert alert-calm" role="status">
+            <AlertIcon size={20} /> Couldn&apos;t look items up this time, so check names, amounts and categories.
+          </div>
+        ) : null}
+
         <p className="legend">
           Amount is how much you bought, like 1.5 lb or a 12 pack.
           {items.some((i) => isEstimate(i.quantityText)) ? (

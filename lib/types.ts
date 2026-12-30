@@ -40,5 +40,6 @@ export interface ReceiptRecord {
   taxCents?: number;
   items: ReceiptItem[];
   rawOcrText: string;
+  /** Only in the response to a scan: the item lookup didn't answer. */ lookupUnavailable?: boolean;
   createdAt: string;
 }
