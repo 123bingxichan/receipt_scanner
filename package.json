@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "postinstall": "prisma generate",
     "build": "next build",
     "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",

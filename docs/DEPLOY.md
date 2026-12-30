@@ -7,17 +7,25 @@ create both accounts yourself, and you are the only one who types in the keys.
 
 Before you start, the new version has to be merged into `main` on GitHub.
 
-## 1. Get the settings file ready (1 minute)
+## 1. Get the settings file ready (2 minutes)
 
-In a terminal, in the project folder:
+If the app is running on this computer, stop it first: press **Ctrl+C** in its window. Then, in a terminal in the
+project folder, run these one at a time:
 
 ```bash
+git stash
+git switch main
 git pull
 npm install
 npm run cloud:settings
 ```
 
-This makes a file called `.env.vercel.local`. Most of it is filled in already. Three lines are empty, and steps
+- `git stash` sets your own unfinished edits aside, so that they don't get in the way. They are kept until you want them:
+  `git stash pop` brings them back. If it mentions a conflict, nothing is lost; ask Claude to sort it out.
+- `npm install` prints some warnings, and may mention "critical" problems. They are about tools for testing the app, not
+  the app itself. Don't run `npm audit fix`.
+
+This makes a file called `.env.vercel.local`. To open it, run `notepad .env.vercel.local`. Most of it is filled in already. Three lines are empty, and steps
 2 and 3 fill them. The file holds secrets: never send it to anyone. Git ignores it.
 
 ## 2. Create the database (4 minutes)
@@ -44,7 +52,8 @@ This makes a file called `.env.vercel.local`. Most of it is filled in already. T
    npm run cloud:settings
    ```
 
-   It connects to Supabase and tells you in words if something is wrong. Continue when it says **All good**.
+   It connects to Supabase and tells you in words if something is wrong. Continue when it says **All good** and lists
+   the right email addresses.
 
 ## 4. Put the website online (4 minutes)
 
@@ -110,7 +119,7 @@ Then check that nobody can go around the app. Do this on your computer, once you
 
 ## Bring over the receipts from this computer
 
-After creating your account online:
+Do this once, after creating your account online and before you start using the app on your phone:
 
 ```bash
 npx prisma migrate deploy
@@ -119,8 +128,11 @@ npm run cloud:copy -- you@example.com
 
 The first line updates the database on this computer. Use your own address in the second. It copies receipts, photos,
 recipes, pantry and the category corrections the app learns from into your online account. Nothing on this
-computer changes, and running it again only adds what is missing. From then on the two copies are separate: a
-receipt scanned on your phone does not appear on this computer.
+computer changes. From then on the two copies are separate: a receipt scanned on your phone does not appear on this
+computer.
+
+If it stops halfway, run it again; nothing is copied twice. Don't run it again later, though. It would bring back
+anything you have deleted online since, and it doesn't carry over edits made here after the first copy.
 
 ## What changes on this computer
 
@@ -131,7 +143,8 @@ add this line to `.env.local` in the project folder:
 LOCAL_NO_SIGN_IN="on"
 ```
 
-Then update the local database and start the app again:
+Write `on` exactly like that. Then stop the app if it is running (**Ctrl+C** in its window), update the local database
+and start the app again:
 
 ```bash
 npx prisma migrate deploy
