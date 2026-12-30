@@ -11,12 +11,18 @@ export function formatDateLong(iso: string): string {
   return formatDate(iso, { month: "short", day: "numeric", year: "numeric" });
 }
 
-/**
- * Now, the way receipt times are stored: this device's local clock time, marked as UTC. Compare receipt
- * times against this, not Date.now(), so "today" starts at local midnight.
- */
-export function wallNow(): number {
-  return Date.now() - new Date().getTimezoneOffset() * 60_000;
+/** A real moment the way receipt times are stored: this device's local clock time at that moment, marked as UTC. */
+export function wallTime(moment: number, offsetMinutes = new Date(moment).getTimezoneOffset()): number {
+  return moment - offsetMinutes * 60_000;
+}
+
+/** Now, as a receipt time. Compare receipt times against this, not Date.now(), so "today" starts at local midnight. */
+export const wallNow = () => wallTime(Date.now());
+
+/** The receipt with a time that's right to show: when none was printed, when it was scanned by this device's clock. */
+export function withPurchaseTime(receipt: ReceiptRecord, offsetMinutes?: number): ReceiptRecord {
+  if (!receipt.dateMissing) return receipt;
+  return { ...receipt, purchasedAt: new Date(wallTime(Date.parse(receipt.createdAt), offsetMinutes)).toISOString() };
 }
 
 /** A real moment (when something was saved or priced), in the viewer's own time zone. */

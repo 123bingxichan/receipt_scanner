@@ -28,7 +28,13 @@ export interface ReceiptItem {
 export interface ReceiptRecord {
   id: string;
   merchant: string;
+  /** The store's local clock time, stored as UTC. */
   purchasedAt: string;
+  /**
+   * No date was read from the receipt, so purchasedAt is only the moment it was scanned, in real UTC. Show it
+   * through withPurchaseTime() (lib/format.ts), which knows the viewer's time zone; the server doesn't.
+   */
+  dateMissing?: boolean;
   /** What was paid, including tax. */
   totalCents: number;
   taxCents?: number;

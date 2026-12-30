@@ -14,7 +14,8 @@ import {
   formatUsd,
   itemNames,
   pluralize,
-  topCategories
+  topCategories,
+  withPurchaseTime
 } from "@/lib/format";
 import { receiptToCsv } from "@/lib/receipt-utils";
 import type { ReceiptRecord } from "@/lib/types";
@@ -82,7 +83,7 @@ export function ReceiptsPage() {
   }, []);
 
   const receipts = useMemo(
-    () => [...(approved.data?.receipts ?? [])].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
+    () => (approved.data?.receipts ?? []).map((r) => withPurchaseTime(r)).sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
     [approved.data]
   );
   const months = useMemo(() => {

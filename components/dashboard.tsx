@@ -6,7 +6,7 @@ import { CategoryBars, ColumnChart, type Column } from "@/components/charts";
 import { ChevronIcon, ReceiptIcon } from "@/components/icons";
 import { Card, DayTile, Empty, Loading, PageHead, Segmented, Stat } from "@/components/ui";
 import { useApi } from "@/lib/client/fetch";
-import { categoryLabel, formatDate, formatUsd, pluralize, topCategories, wallNow } from "@/lib/format";
+import { categoryLabel, formatDate, formatUsd, pluralize, topCategories, wallNow, withPurchaseTime } from "@/lib/format";
 import type { RecipeRecord } from "@/lib/recipes/validation";
 import type { ItemCategory, ReceiptRecord } from "@/lib/types";
 
@@ -81,7 +81,7 @@ export function Dashboard() {
   const [grain, setGrain] = useState<Grain | null>(null);
   // Newest purchase first; the API lists them by when they were scanned.
   const receipts = useMemo(
-    () => [...(receiptsApi.data?.receipts ?? [])].sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
+    () => (receiptsApi.data?.receipts ?? []).map((r) => withPurchaseTime(r)).sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt)),
     [receiptsApi.data]
   );
 

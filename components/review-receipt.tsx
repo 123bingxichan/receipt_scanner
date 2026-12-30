@@ -7,7 +7,7 @@ import { AlertIcon, BackIcon, CheckIcon, CloseIcon, PlusIcon } from "@/component
 import { ReviewItem } from "@/components/review-item";
 import { SwipeToDelete } from "@/components/swipe-to-delete";
 import { sendJson } from "@/lib/client/fetch";
-import { formatUsd, isEstimate, itemNames, pluralize } from "@/lib/format";
+import { formatUsd, isEstimate, itemNames, pluralize, withPurchaseTime } from "@/lib/format";
 import type { ReceiptItem, ReceiptRecord } from "@/lib/types";
 
 const NEW = "new-";
@@ -43,7 +43,7 @@ function savedEdits(receipt: ReceiptRecord): Edits {
   } catch {
     // Not ours or cut short: start from the scan.
   }
-  return { items: receipt.items, purchasedAt: receipt.purchasedAt };
+  return { items: receipt.items, purchasedAt: withPurchaseTime(receipt).purchasedAt };
 }
 
 const hasName = (i: ReceiptItem) => Boolean(itemNames(i).title);
@@ -86,6 +86,8 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hint] = useState(() => !stored(HINT_KEY));
+  // The first card moves once to show that cards do, unless someone has swiped already.
+  const [peekId, setPeekId] = useState(hint ? initial.items[0]?.id : undefined);
   const [showUnnamed, setShowUnnamed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -99,6 +101,8 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
   const taxCents = receipt.taxCents ?? 0;
   const total = useMemo(() => items.reduce((sum, i) => sum + i.lineTotalCents, taxCents), [items, taxCents]);
   const printed = receipt.totalCents;
+  // Until it's changed, a date the receipt didn't have is only when it was scanned.
+  const dateGuessed = receipt.dateMissing && purchasedAt === withPurchaseTime(receipt).purchasedAt;
 
   // Keep edits on this device until they are saved, so leaving the page doesn't lose them.
   useEffect(() => {
@@ -167,7 +171,10 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
   }
 
   /** They know now; the hint is gone next time. Hiding it at once would move the list under their finger. */
-  const dismissHint = () => store(HINT_KEY, "1");
+  function dismissHint() {
+    store(HINT_KEY, "1");
+    setPeekId(undefined);
+  }
 
   async function save() {
     const kept = items.filter((i) => !isBlank(i));
@@ -229,15 +236,24 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
 
       <div className="review-main">
         <label className="well review-date">
-          <span className="well-label">Purchased</span>
+          <span className="well-label">
+            Purchased
+            {dateGuessed ? <span className="estimate">~ Estimate</span> : null}
+          </span>
           <input
             type="datetime-local"
+            aria-describedby={dateGuessed ? "date-guessed" : undefined}
             value={purchasedAt.slice(0, 16)}
             onChange={(e) => {
               const { value } = e.target;
               if (value) setEdits((d) => ({ ...d, purchasedAt: new Date(`${value}Z`).toISOString() }));
             }}
           />
+          {dateGuessed ? (
+            <span className="review-date-note" id="date-guessed">
+              No date was read from the receipt, so this is when you scanned it. Change it if you shopped earlier.
+            </span>
+          ) : null}
         </label>
 
         {total !== printed ? (
@@ -265,13 +281,13 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
         </p>
 
         <div className="review-list" ref={list}>
-          {items.map((item, i) => (
+          {items.map((item) => (
             <SwipeToDelete
               key={item.id}
               id={item.id}
               label={itemNames(item).title || "this item"}
               open={openId === item.id}
-              peek={hint && i === 0}
+              peek={peekId === item.id}
               onOpenChange={(open) => {
                 setOpenId(open ? item.id : null);
                 if (open) dismissHint();
