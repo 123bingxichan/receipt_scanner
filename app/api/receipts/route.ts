@@ -9,6 +9,7 @@ import { extractReceipt } from "@/lib/receipts/extract";
 import { toReceiptRecord } from "@/lib/receipts/mapper";
 import { readUpload } from "@/lib/receipts/upload";
 import { getStorage } from "@/lib/storage";
+import { storable } from "@/lib/storable";
 
 export const runtime = "nodejs";
 /** Reading a photo waits up to a minute for OCR, then for the item lookup. */
@@ -40,7 +41,7 @@ export const POST = withApiErrors(async (request: NextRequest) => {
 
   let rawText: string;
   try {
-    rawText = await getOcrProvider().extractText({ bytes, mimeType, filename: file.name });
+    rawText = storable(await getOcrProvider().extractText({ bytes, mimeType, filename: file.name }));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "OCR failed" },
@@ -53,7 +54,7 @@ export const POST = withApiErrors(async (request: NextRequest) => {
   try {
     const row = await createReceipt(userId, {
       imageKey,
-      originalName: file.name,
+      originalName: storable(file.name).slice(0, 200),
       mimeType,
       sizeBytes: bytes.length,
       rawText,

@@ -5,6 +5,7 @@ import { withRequestUser } from "@/lib/auth/request-user";
 import { isForged } from "@/lib/auth/same-origin";
 import { SignInRequiredError } from "@/lib/auth/session";
 import { getCurrentUserId } from "@/lib/db/user";
+import { isStorable } from "@/lib/storable";
 
 /** Room for the largest photo plus the form around it. Vercel itself refuses anything over about 4.5 MB. */
 const MAX_BODY_BYTES = 11 * 1024 * 1024;
@@ -27,6 +28,12 @@ export function apiError(error: unknown): NextResponse {
     return NextResponse.json({ error: `Database is unavailable. ${hint}` }, { status: 503 });
   }
   return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+}
+
+/** An id in the address that the database couldn't even look up. */
+async function hasImpossibleId(context: unknown): Promise<boolean> {
+  const params = await (context as { params?: Promise<Record<string, string | string[]>> } | undefined)?.params;
+  return Object.values(params ?? {}).flat().some((id) => !isStorable(id));
 }
 
 /**
@@ -56,6 +63,7 @@ async function handle<A extends unknown[]>(
   if (request && Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
     return NextResponse.json({ error: "File is too large (max 10 MB)." }, { status: 413 });
   }
+  if (await hasImpossibleId(args[1])) return NextResponse.json({ error: "Not a valid address" }, { status: 400 });
   if (!limit) return withRequestUser(userId, () => handler(...args));
 
   const budget = await spend(limit, userId);

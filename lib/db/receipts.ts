@@ -6,6 +6,7 @@ import { scanGuessSchema } from "@/lib/learning/guess";
 import type { ExtractedReceipt } from "@/lib/receipts/extract";
 import { dominantCategory } from "@/lib/receipts/mapper";
 import { categorySchema, type ReceiptUpdate } from "@/lib/receipts/validation";
+import { MAX_CENTS, MAX_GRAMS, upTo } from "@/lib/storable";
 
 const withItems = { lineItems: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }] } };
 
@@ -44,17 +45,17 @@ export function createReceipt(
       status: "NEEDS_REVIEW",
       merchantName: extracted.merchantName,
       purchasedAt: extracted.purchasedAt,
-      subtotalCents: extracted.subtotalCents,
-      taxCents: extracted.taxCents,
-      totalCents: extracted.totalCents,
+      subtotalCents: upTo(MAX_CENTS, extracted.subtotalCents),
+      taxCents: upTo(MAX_CENTS, extracted.taxCents),
+      totalCents: upTo(MAX_CENTS, extracted.totalCents),
       lineItems: {
         create: extracted.items.map((i) => ({
           description: i.description,
           productName: i.productName ?? null,
           shortName: i.shortName ?? null,
           quantityText: i.quantityText,
-          quantityGrams: i.quantityGrams,
-          totalCents: i.totalCents,
+          quantityGrams: upTo(MAX_GRAMS, i.quantityGrams),
+          totalCents: upTo(MAX_CENTS, i.totalCents),
           category: i.category,
           necessity: i.necessity,
           scanGuess: i.scanGuess

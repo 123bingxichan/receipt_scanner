@@ -1,18 +1,18 @@
 import { z } from "zod";
+import { text } from "@/lib/storable";
 
-const ingredientsText = z
-  .string()
+const ingredientsText = text()
   .trim()
   .min(1, "Add at least one ingredient")
   .max(20_000)
   .refine((t) => t.split(/\r?\n/).length <= 150, "Up to 150 ingredient lines");
 
 export const recipeInput = z.object({
-  name: z.string().trim().min(1, "Give the recipe a name").max(120),
+  name: text().trim().min(1, "Give the recipe a name").max(120),
   servings: z.number().int().min(1).max(1000),
   ingredientsText,
   // Shown as a link, so only web addresses: not javascript: or data:.
-  sourceUrl: z.string().trim().url().regex(/^https?:\/\//i, "Use a link that starts with https://").max(500).nullable().optional()
+  sourceUrl: text().trim().url().regex(/^https?:\/\//i, "Use a link that starts with https://").max(500).nullable().optional()
 });
 
 export const recipePatch = recipeInput.partial().extend({

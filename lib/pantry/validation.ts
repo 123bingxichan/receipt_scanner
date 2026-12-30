@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { text } from "@/lib/storable";
 
 /**
  * When something was used, as local clock time marked UTC (the way receipt times are stored), sent by the
@@ -15,7 +16,7 @@ export const usedAtInput = z
   });
 
 export const usedUpInput = z.object({
-  productKey: z.string().trim().min(1).max(300),
+  productKey: text().trim().min(1).max(300),
   usedAt: usedAtInput
 });
 
