@@ -270,11 +270,11 @@ export function ReviewReceipt({ receipt, onSaved, onDiscarded }: {
         ) : null}
 
         <p className="legend">
-          Amount is how much you bought, from the receipt or the usual package size.
+          Amount is how much you bought.
           {items.some((i) => isEstimate(i.quantityText)) ? (
             <>
               {" "}
-              <span className="estimate">~ Estimate</span> marks a rough guess; type over it to correct it.
+              <span className="estimate">~ Estimate</span> means the receipt doesn&apos;t say, so type over it if it&apos;s wrong.
             </>
           ) : null}
           {hint ? <span className="legend-swipe"> Swipe an item left to delete it.</span> : null}
