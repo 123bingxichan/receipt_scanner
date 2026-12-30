@@ -31,7 +31,7 @@ describe("parseGeminiAnswer", () => {
   it("reads the JSON array even inside a code fence", () => {
     const text = 'Here you go:\n```json\n[{"i":0,"product":"Oaxaca cheese","size":"8 oz","category":"dairy"}]\n```';
     expect(parseGeminiAnswer(text, 2)).toEqual([
-      { productName: "Oaxaca cheese", size: "8 oz", guess: null, grams: null, category: "dairy", source: "gemini" },
+      { productName: "Oaxaca cheese", shortName: "Oaxaca cheese", size: "8 oz", guess: null, grams: null, category: "dairy", source: "gemini" },
       null
     ]);
   });
@@ -43,7 +43,7 @@ describe("parseGeminiAnswer", () => {
       { i: 7, product: "Ghost", size: null, category: "other" }
     ]);
     expect(parseGeminiAnswer(text, 2)).toEqual([
-      { productName: "Cheese", size: null, guess: null, grams: null, category: null, source: "gemini" },
+      { productName: "Cheese", shortName: "Cheese", size: null, guess: null, grams: null, category: null, source: "gemini" },
       null
     ]);
   });
@@ -56,6 +56,14 @@ describe("parseGeminiAnswer", () => {
     const [tortillas, fee] = parseGeminiAnswer(text, 2);
     expect(tortillas).toMatchObject({ guess: "20 small tortillas", grams: 454 });
     expect(fee).toMatchObject({ guess: null, grams: null });
+  });
+
+  it("takes the everyday name, or works one out when the reply has none", () => {
+    const text = JSON.stringify([
+      { i: 0, product: "Natural bone-in chicken thighs", short: "Chicken thigh", category: "protein" },
+      { i: 1, product: "Natural bone-in chicken thighs", category: "protein" }
+    ]);
+    expect(parseGeminiAnswer(text, 2).map((found) => found?.shortName)).toEqual(["Chicken thigh", "Chicken thigh"]);
   });
 
   it("returns nothing for a reply that is not JSON", () => {
@@ -100,6 +108,7 @@ describe("searchOpenFoodFacts", () => {
     answer([{ product_name: "Ebi Mangetsu (Shrimp Cracker)", quantity: "2.5 oz", categories_tags: ["en:snacks"] }]);
     expect(await searchOpenFoodFacts("EBI MANGETSU")).toEqual({
       productName: "Ebi Mangetsu (Shrimp Cracker)",
+      shortName: "Ebi mangetsu",
       size: "2.5 oz",
       category: "junk_food",
       source: "openfoodfacts"
@@ -167,7 +176,7 @@ describe("identifyItems", () => {
     // "Talavera tiles" lacks the receipt word "oaxaca", so it is rejected.
     expect(found).toEqual([
       null,
-      { productName: "Ebi Mangetsu (Shrimp Cracker)", size: null, category: "junk_food", source: "openfoodfacts" }
+      { productName: "Ebi Mangetsu (Shrimp Cracker)", shortName: "Ebi mangetsu", size: null, category: "junk_food", source: "openfoodfacts" }
     ]);
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("Gemini failed"), expect.stringContaining("429"));
   });
@@ -193,7 +202,7 @@ describe("enrichReceipt", () => {
       vi.fn().mockResolvedValue(
         geminiReply(
           JSON.stringify([
-            { i: 0, product: "Oaxaca cheese", size: "8 oz", category: "dairy" },
+            { i: 0, product: "Talavera Oaxaca cheese", short: "Oaxaca cheese", size: "8 oz", category: "dairy" },
             { i: 1, product: "White garlic", size: "1 lb", category: "produce" }
           ])
         )
@@ -205,7 +214,8 @@ describe("enrichReceipt", () => {
 
     expect(items[0]).toMatchObject({
       description: "TALAVERA OAXACA",
-      productName: "Oaxaca cheese",
+      productName: "Talavera Oaxaca cheese",
+      shortName: "Oaxaca cheese",
       quantityText: "8 oz",
       quantityGrams: 227,
       category: "dairy"

@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { askGemini, geminiSearchOn, jsonArrayIn } from "@/lib/gemini";
+import { shortNameFor } from "@/lib/items/short-name";
 import type { ItemCategory } from "@/lib/types";
 
 /** What a receipt line really is: "TALAVERA OAXACA" -> Oaxaca cheese, 8 oz, dairy. */
 export interface ItemIdentity {
   productName: string;
+  /** Its everyday name, 1 to 3 words ("Chicken thigh"). */
+  shortName: string | null;
   /** Package size as sold ("8 oz", "1 gal"), or null for loose or weighed goods. */
   size: string | null;
   /** A rough guess at how much was bought, in whatever unit fits ("~20 small tortillas"). Gemini only. */
@@ -54,6 +57,7 @@ const geminiAnswer = z.array(
   z.object({
     i: z.number().int(),
     product: z.string().nullable(),
+    short: z.string().nullable().optional(),
     size: z.string().nullable().optional(),
     guess: z.string().nullable().optional(),
     grams: z.number().nullable().optional(),
@@ -71,7 +75,9 @@ function geminiPrompt(items: ItemToIdentify[], store: string | null, search: boo
 For each line, work out what product was bought${search ? ". Search the web for brand names or abbreviations you don't recognize" : ""}; for example, "TALAVERA OAXACA" is an 8 oz ball of Talavera brand Oaxaca cheese.
 
 Reply with only a JSON array, one object per line, in the same order:
-[{"i": <line number>, "product": <plain name of what it is, such as "Oaxaca cheese", or null if you can't tell>, "size": <package size as sold, such as "8 oz", "1 gal" or "12 ct", or null for loose or weighed goods or unless you are sure of the exact size>, "guess": <your best guess at how much was bought, judging by the product and its price at a San Francisco Bay Area grocery store, in whatever unit fits: a count, weight or volume; null for fees and deposits>, "grams": <your best estimate of the total weight bought in grams, as a number; null for fees, deposits and non-food>, "category": <one of ${CATEGORIES.join(", ")}>}]
+[{"i": <line number>, "product": <full name of what it is with abbreviations spelled out, such as "Oaxaca cheese" or "Natural bone-in chicken thighs", or null if you can't tell>, "short": <its everyday name, see below>, "size": <package size as sold, such as "8 oz", "1 gal" or "12 ct", or null for loose or weighed goods or unless you are sure of the exact size>, "guess": <your best guess at how much was bought, judging by the product and its price at a San Francisco Bay Area grocery store, in whatever unit fits: a count, weight or volume; null for fees and deposits>, "grams": <your best estimate of the total weight bought in grams, as a number; null for fees, deposits and non-food>, "category": <one of ${CATEGORIES.join(", ")}>}]
+
+"short" is what a person would call it out loud or on a shopping list, in 1 to 3 words: "Chicken thigh" for "Natural bone-in chicken thighs", "Root beer" for "A&W root beer", "Protein bar" for "Quest chocolate chip protein bar". Leave out the brand, cut, size, packaging, flavor and words like organic or natural, unless that loses what the thing is ("Ground beef", "Green onion", "Almond milk"). Keep the brand only when people use it as the name, with the variant they would ask for: "Doritos", "Oreos", "Diet Coke", "Sprite Zero". Write it in sentence case. Use the singular for what is bought by the piece (Apple, Onion, Chicken thigh, Protein bar) and the plural for what comes as many in a pack (Eggs, Black beans, Corn tortillas, Blueberries).
 
 For "guess", a rough answer is fine and expected: a $1.99 pack of corn tortillas could be "about 20 small tortillas" or "about 10 medium tortillas"; a $3.49 bunch of cilantro "1 bunch"; a $5.99 Oaxaca cheese "8 oz ball".
 
@@ -95,6 +101,7 @@ export function parseGeminiAnswer(text: string, count: number): Array<ItemIdenti
     if (row.i < 0 || row.i >= count || !product) continue;
     result[row.i] = {
       productName: product.slice(0, 200),
+      shortName: shortNameFor(product, row.short),
       size: cleanSize(row.size),
       guess: cleanGuess(row.guess),
       grams: row.grams && row.grams > 0 && row.grams < 100_000 ? Math.round(row.grams) : null,
@@ -171,6 +178,7 @@ export async function searchOpenFoodFacts(description: string): Promise<ItemIden
     const productName = brandOnly && brand ? `${brand[0].toUpperCase()}${brand.slice(1)} ${name}` : name;
     return {
       productName: productName.slice(0, 200),
+      shortName: shortNameFor(productName),
       size: cleanSize(hit.data.quantity),
       category: categoryFromTags(hit.data.categories_tags ?? []),
       source: "openfoodfacts"
