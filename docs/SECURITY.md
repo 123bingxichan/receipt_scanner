@@ -33,7 +33,8 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
   encrypted against them.
 - With an invite code instead of email, someone holding the code could register an approved address before its owner.
 - Twenty wrong passwords pause sign-in for that account for up to 15 minutes. A device that has signed in to it before
-  has 10 tries of its own, recognized by a cookie that gives no other access. On a new device its owner has to wait too.
+  has 10 tries of its own, recognized by a cookie that gives no other access, for a year or until the password changes.
+  On a new device its owner has to wait too.
 - Thirty wrong invite codes, from everyone together, pause all sign-ups for up to an hour.
 - There is no second factor.
 - If a session ends by itself, the unsaved edits stay in that browser until the next sign-in. Sign out on a shared

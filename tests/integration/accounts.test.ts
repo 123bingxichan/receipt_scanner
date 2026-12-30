@@ -344,6 +344,67 @@ run("accounts", () => {
       expect((await right(device)).status).toBe(429);
     });
 
+    describe("a device's own tries", () => {
+      const signIn = (email: string, password: string, cookie?: string) => auth("sign-in/email", { cookie, body: { email, password } });
+      /** Use up the tries that everyone shares, so that only a known device can still sign in. */
+      async function pauseEveryoneElse(email: string, password: string) {
+        await Promise.all(Array.from({ length: 20 }, () => signIn(email, randomPassword())));
+        expect((await signIn(email, password)).status).toBe(429);
+      }
+
+      it("don't add up over several sign-ins", async () => {
+        const email = newEmail();
+        approve(email);
+        const { password, cookie } = await join(email);
+        const cookies = [cookie];
+        for (let i = 0; i < 2; i++) cookies.push(cookiesOf(await signIn(email, password, cookies.at(-1))));
+        const statuses = [];
+        for (let i = 0; i < 15; i++) statuses.push((await signIn(email, randomPassword(), cookies[i % 3])).status);
+        expect(statuses).toEqual([...Array(10).fill(401), ...Array(5).fill(429)]);
+      });
+
+      it("end when the password is changed or reset, except on the device that changed it", async () => {
+        const email = newEmail();
+        approve(email);
+        const { password, cookie: old } = await join(email);
+        const mine = cookiesOf(await signIn(email, password));
+        const changed = randomPassword();
+        const reply = await auth("change-password", {
+          cookie: mine,
+          body: { currentPassword: password, newPassword: changed, revokeOtherSessions: true }
+        });
+        expect(reply.status).toBe(200);
+        await pauseEveryoneElse(email, changed);
+        for (const cookie of [old, mine]) expect((await signIn(email, changed, cookie)).status).toBe(429);
+        const kept = cookiesOf(await signIn(email, changed, cookiesOf(reply)));
+        expect(await whoAmI(kept)).toBeTruthy();
+
+        await withEmail();
+        await auth("request-password-reset", { body: { email } });
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+        const reset = randomPassword();
+        const token = sent[0].text.match(/#token=(\S+)/)![1];
+        expect((await auth("reset-password", { body: { newPassword: reset, token } })).status).toBe(200);
+        expect((await signIn(email, reset, kept)).status).toBe(429);
+      });
+
+      it("end a year after the last sign-in", async () => {
+        const email = newEmail();
+        approve(email);
+        const { password, cookie } = await join(email);
+        vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 360 * 86_400_000 });
+        try {
+          await pauseEveryoneElse(email, password);
+          expect((await signIn(email, password, cookie)).status).toBe(200);
+          vi.setSystemTime(Date.now() + 10 * 86_400_000);
+          await pauseEveryoneElse(email, password);
+          expect((await signIn(email, password, cookie)).status).toBe(429);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
     it("limits tries from one address across accounts", async () => {
       const ip = randomIp();
       const statuses = [];

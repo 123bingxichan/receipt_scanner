@@ -29,6 +29,8 @@ const HOUR = 3_600;
 const SIGN_IN_FAILURES = { max: 20, window: 900 };
 /** The same for one device that has signed in to the account before, counted apart from everyone else. */
 const DEVICE_FAILURES = { max: 10, window: 900 };
+/** How long after its last sign-in a device still counts as known. */
+const DEVICE_KNOWN = 365 * DAY;
 /** Password links sent to one person, whoever asks for them. */
 const LINKS_SENT = { max: 5, window: HOUR };
 /** Wrong invite codes allowed, from everyone together, before a pause. */
@@ -41,19 +43,31 @@ const sameText = (a: string, b: string) => {
 
 /**
  * A mark left on a device by signing in, so that strangers guessing a person's password can't keep the
- * person out too. It is no way in: it only gives the device its own, smaller number of tries. It names one
- * account in a form only this server can make, so another account's mark or an invented one is worth nothing.
+ * person out too. It is no way in: it only gives the device its own, smaller number of tries. It is for one
+ * account, its present password and a limited time, in a form only this server can make, so an invented mark,
+ * another account's, or one from before the password was changed is worth nothing.
  */
-const deviceMark = (email: string, id = randomBytes(12).toString("base64url")) =>
-  `${id}~${createHmac("sha256", authSecret()).update(`device|${id}|${email}`).digest("base64url")}`;
+async function deviceMark(email: string, id: string, expires: number): Promise<string | null> {
+  const account = await prisma.account.findFirst({ where: { providerId: "credential", user: { email } }, select: { password: true } });
+  if (!account?.password) return null;
+  const facts = JSON.stringify(["device", id, expires, email, account.password]);
+  return `${id}~${expires}~${createHmac("sha256", authSecret()).update(facts).digest("base64url")}`;
+}
+
+/** The device's id, if its mark is a good one for this account. */
+async function knownDevice(email: string, mark: string | null | undefined): Promise<string | null> {
+  if (!mark) return null;
+  const [id, expires] = mark.split("~");
+  if (!(Number(expires) > Date.now())) return null;
+  const good = await deviceMark(email, id, Number(expires));
+  return good && sameText(mark, good) ? id : null;
+}
 
 /** Which counter a sign-in try goes on: this device's own, or the one everyone shares. */
-function failuresOf(email: string, mark: string | null | undefined) {
-  const id = mark?.split("~")[0];
-  return id && sameText(mark!, deviceMark(email, id))
-    ? { key: `signin-failures-device:${email}|${id}`, ...DEVICE_FAILURES }
+const failuresOf = (email: string, device: string | null) =>
+  device
+    ? { key: `signin-failures-device:${email}|${device}`, ...DEVICE_FAILURES }
     : { key: `signin-failures:${email}`, ...SIGN_IN_FAILURES };
-}
 
 /** One answer for every refused sign-up, so it doesn't tell which addresses are approved or registered. */
 const signUpRefused = () =>
@@ -177,7 +191,8 @@ function createAuth() {
         // Every try counts before the password is looked at, so guesses sent all at once can't all get in under the
         // limit. The hook below takes the count away again when the password was right.
         if (ctx.path === "/sign-in/email") {
-          const failures = failuresOf(normalizeEmail(String(ctx.body?.email ?? "")), ctx.getCookie(ctx.context.createAuthCookie("device").name));
+          const email = normalizeEmail(String(ctx.body?.email ?? ""));
+          const failures = failuresOf(email, await knownDevice(email, ctx.getCookie(ctx.context.createAuthCookie("device").name)));
           const { allowed, retryAfter } = await consume(failures.key, failures.max, failures.window);
           if (!allowed) throw tooMany(retryAfter);
         }
@@ -212,12 +227,15 @@ function createAuth() {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-up/email") return;
-        const email = normalizeEmail(String(ctx.body?.email ?? ""));
-        const device = ctx.context.createAuthCookie("device", { maxAge: 365 * DAY });
+        if (!["/sign-in/email", "/sign-up/email", "/change-password"].includes(ctx.path)) return;
         if (ctx.context.newSession) {
-          if (ctx.path === "/sign-in/email") await clearLimit(failuresOf(email, ctx.getCookie(device.name)).key);
-          ctx.setCookie(device.name, deviceMark(email), device.attributes);
+          const { email } = ctx.context.newSession.user;
+          const cookie = ctx.context.createAuthCookie("device", { maxAge: DEVICE_KNOWN });
+          const device = await knownDevice(email, ctx.getCookie(cookie.name));
+          if (ctx.path === "/sign-in/email") await clearLimit(failuresOf(email, device).key);
+          // A known device keeps its id, and with it the count of its tries.
+          const mark = await deviceMark(email, device ?? randomBytes(12).toString("base64url"), Date.now() + DEVICE_KNOWN * 1000);
+          if (mark) ctx.setCookie(cookie.name, mark, cookie.attributes);
         } else if (ctx.path === "/sign-up/email" && (ctx.context.returned as { statusCode?: number } | undefined)?.statusCode === 422) {
           // Two sign-ups for one address at once: the library's own answer would say that it's taken.
           throw signUpRefused();
