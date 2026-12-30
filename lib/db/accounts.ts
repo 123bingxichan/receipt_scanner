@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
+import { passwordLinksOf } from "@/lib/auth/email";
 
 /** For the owner's command line tool (scripts/account.ts). Nothing on the website calls these. */
 
@@ -18,7 +19,7 @@ export async function listAccounts(prisma: PrismaClient) {
   }));
 }
 
-/** Set a password and sign every device out. False when there is no such account. */
+/** Set a password, sign every device out and end any links for choosing one. False when there is no such account. */
 export async function setPassword(prisma: PrismaClient, email: string, password: string): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (!user) return false;
@@ -29,7 +30,8 @@ export async function setPassword(prisma: PrismaClient, email: string, password:
       update: { password: hash },
       create: { id: randomUUID(), providerId: "credential", accountId: user.id, userId: user.id, password: hash }
     }),
-    prisma.session.deleteMany({ where: { userId: user.id } })
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+    prisma.verification.deleteMany({ where: passwordLinksOf(user.id) })
   ]);
   return true;
 }

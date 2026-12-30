@@ -97,12 +97,15 @@ run("the owner's command line tools", () => {
     expect(await setPassword(here, "nobody@example.com", randomPassword())).toBe(false);
 
     for (const password of [randomPassword(), randomPassword()]) {
+      const expiresAt = new Date(Date.now() + 3_600_000);
+      await here.verification.create({ data: { id: randomPassword(), identifier: `reset-password:${randomPassword()}`, value: owner.id, expiresAt } });
       expect(await setPassword(here, email, password)).toBe(true);
       const accounts = await here.account.findMany({ where: { userId: owner.id } });
       expect(accounts).toHaveLength(1);
       expect(await verifyPassword({ hash: accounts[0].password!, password })).toBe(true);
     }
     expect(await here.session.count({ where: { userId: owner.id } })).toBe(0);
+    expect(await here.verification.count({ where: { value: owner.id } })).toBe(0);
     expect(await listAccounts(here)).toContainEqual(expect.objectContaining({ email, signsInWith: "password" }));
   });
 });

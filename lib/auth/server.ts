@@ -16,7 +16,7 @@ import {
   secureCookies,
   signUpMode
 } from "@/lib/auth/config";
-import { passwordLinkEmail, sendEmail } from "@/lib/auth/email";
+import { passwordLinkEmail, passwordLinksOf, sendEmail } from "@/lib/auth/email";
 import { clearLimit, consume, giveBack } from "@/lib/auth/limits";
 import { prisma } from "@/lib/db/client";
 import { getStorage } from "@/lib/storage";
@@ -159,12 +159,13 @@ function createAuth() {
               const isNew = !(await prisma.account.findFirst({ where: { userId: user.id }, select: { id: true } }));
               // After "#", so the token never reaches server logs.
               await sendEmail(passwordLinkEmail(user.email, `${site}/set-password#token=${token}`, isNew));
-            },
-            onPasswordReset: async ({ user }: { user: { id: string } }) => {
-              await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
             }
           }
-        : {})
+        : {}),
+      onPasswordReset: async ({ user }) => {
+        await prisma.verification.deleteMany({ where: passwordLinksOf(user.id) });
+        await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+      }
     },
     socialProviders: googleConfigured()
       ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!.trim(), clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(), prompt: "select_account" } }
@@ -242,15 +243,23 @@ function createAuth() {
         }
       })
     },
-    // These run inside the library's transactions, which hold a database connection. Using `prisma` here would wait
-    // for a second one, and enough requests doing that at once wait for each other until they fail. So look things
-    // up through the library, which uses the transaction's own connection.
+    // The "before" ones run inside the library's transactions, which hold a database connection. Using `prisma` there
+    // would wait for a second one, and enough requests doing that at once wait for each other until they fail. So look
+    // things up through the library, which uses the transaction's own connection. "After" means after the transaction.
     databaseHooks: {
       user: {
         create: {
           // The last word on who can join, whichever way they came (this is what covers Google).
           before: async (user) => {
             if (!isApproved(user.email)) throw signUpRefused();
+          }
+        }
+      },
+      account: {
+        update: {
+          // Changing the password on the Account page. Resetting it by link is `onPasswordReset`, above.
+          after: async (account) => {
+            if (account.providerId === "credential") await prisma.verification.deleteMany({ where: passwordLinksOf(account.userId) });
           }
         }
       },

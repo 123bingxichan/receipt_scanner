@@ -243,6 +243,34 @@ run("accounts", () => {
       expect(reset.status).toBe(200);
     });
 
+    it("ends a person's other links when one is used or the password is changed", async () => {
+      const [email, other] = [newEmail(), newEmail()];
+      approve(email, other);
+      await join(email);
+      await withEmail();
+      const newLink = async (to: string) => {
+        const before = sent.length;
+        await auth("request-password-reset", { body: { email: to } });
+        await vi.waitFor(() => expect(sent).toHaveLength(before + 1));
+        return tokenIn(sent[before].text);
+      };
+      const use = async (token: string, newPassword = randomPassword()) => (await auth("reset-password", { body: { newPassword, token } })).status;
+
+      const [older, newest, someoneElses] = [await newLink(email), await newLink(email), await newLink(other)];
+      const password = randomPassword();
+      expect(await use(newest, password)).toBe(200);
+      expect(await use(older)).toBe(400);
+
+      const beforeTheChange = await newLink(email);
+      const cookie = cookiesOf(await auth("sign-in/email", { body: { email, password } }));
+      const change = { currentPassword: password, newPassword: randomPassword() };
+      expect((await auth("change-password", { cookie, body: { ...change, currentPassword: "wrong-password" } })).status).toBe(400);
+      expect((await auth("change-password", { cookie, body: change })).status).toBe(200);
+      expect(await use(beforeTheChange)).toBe(400);
+      expect((await auth("sign-in/email", { body: { email, password: change.newPassword } })).status).toBe(200);
+      expect(await use(someoneElses)).toBe(200);
+    });
+
     it("signs every device out when the password is reset", async () => {
       const email = newEmail();
       approve(email);

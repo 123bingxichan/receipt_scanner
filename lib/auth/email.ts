@@ -17,6 +17,9 @@ export async function sendEmail({ to, subject, text }: Email): Promise<void> {
   if (!response.ok) throw new Error(`Email provider returned ${response.status}`);
 }
 
+/** Where a person's unused password links are kept. Delete them whenever the password changes, or an old link could undo that. */
+export const passwordLinksOf = (userId: string) => ({ value: userId, identifier: { startsWith: "reset-password:" } });
+
 /** The same link sets a first password and replaces a forgotten one; opening it proves the address is theirs. */
 export function passwordLinkEmail(to: string, url: string, isNew: boolean): Email {
   return {
