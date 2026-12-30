@@ -37,6 +37,12 @@ describe("receiptUpdateSchema", () => {
     expect(parsed.merchant).toBe("Shop");
   });
 
+  it("takes an item id or none", () => {
+    expect(receiptUpdateSchema.parse({ ...valid, items: [{ ...item, id: "abc" }] }).items[0].id).toBe("abc");
+    expect(receiptUpdateSchema.parse(valid).items[0].id).toBeUndefined();
+    expect(receiptUpdateSchema.safeParse({ ...valid, items: [{ ...item, id: 7 }] }).success).toBe(false);
+  });
+
   it("defaults quantityText to an empty string", () => {
     const withoutQty = Object.fromEntries(Object.entries(item).filter(([key]) => key !== "quantityText"));
     const parsed = receiptUpdateSchema.parse({ ...valid, items: [withoutQty] });

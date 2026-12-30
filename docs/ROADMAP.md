@@ -46,6 +46,7 @@
 ## Done since
 
 - Item lookup: each receipt line gets what it really is, its package size and a better category, from Gemini (free key; Google Search only with billing) and the free Open Food Facts database (`lib/items/`).
+- Learned categories: a logistic regression per user, refitted from their approved receipts before each scan, starts from the lookup's answer and moves toward how they correct it (`lib/learning/`). `EVALUATE=1 npx vitest run tests/learning/evaluation.test.ts` shows how much it helps.
 - Amount guesses: when the receipt shows no size, Gemini guesses how much was bought from the product and price (for example "~20 small tortillas") plus a rough weight. Guesses show with a "~".
 - Recipes (`lib/recipes/`, `/recipes`): paste an ingredient list or a CSV of items and amounts. Each line is converted to grams and priced from your own receipts first, otherwise from a typical Berkeley Trader Joe's or Safeway price (Gemini, or a built-in table when Gemini is off). Shows the whole-recipe cost and the cost per serving for any number of servings.
 - New front end: dashboard, scan and review, pantry with price history, receipts by month, and recipes. Sidebar on desktop, tab bar on phones, light and dark.

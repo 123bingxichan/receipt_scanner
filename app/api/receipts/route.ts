@@ -3,6 +3,7 @@ import { withApiErrors } from "@/lib/api";
 import { createReceipt, listReceipts } from "@/lib/db/receipts";
 import { getCurrentUserId } from "@/lib/db/user";
 import { enrichReceipt } from "@/lib/items/enrich";
+import { applyLearnedCategories } from "@/lib/learning";
 import { getOcrProvider } from "@/lib/ocr";
 import { extractReceipt } from "@/lib/receipts/extract";
 import { toReceiptRecord } from "@/lib/receipts/mapper";
@@ -47,7 +48,7 @@ export const POST = withApiErrors(async (request: NextRequest) => {
     );
   }
 
-  const extracted = await enrichReceipt(extractReceipt(rawText));
+  const extracted = await applyLearnedCategories(userId, await enrichReceipt(extractReceipt(rawText)));
   const imageKey = await storage.save({ userId, bytes, mimeType });
   try {
     const row = await createReceipt(userId, {
@@ -58,7 +59,8 @@ export const POST = withApiErrors(async (request: NextRequest) => {
       rawText,
       extracted
     });
-    return NextResponse.json({ receipt: toReceiptRecord(row) }, { status: 201 });
+    const receipt = { ...toReceiptRecord(row), lookupUnavailable: extracted.lookupUnavailable };
+    return NextResponse.json({ receipt }, { status: 201 });
   } catch (error) {
     await storage.remove(imageKey);
     throw error;

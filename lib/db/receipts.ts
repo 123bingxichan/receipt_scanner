@@ -1,8 +1,11 @@
 import { Prisma } from "@prisma/client";
+import { inferCategory } from "@/lib/categorize";
 import { prisma } from "@/lib/db/client";
+import type { ReviewedItem } from "@/lib/learning/category-model";
+import { scanGuessSchema } from "@/lib/learning/guess";
 import type { ExtractedReceipt } from "@/lib/receipts/extract";
 import { dominantCategory } from "@/lib/receipts/mapper";
-import type { ReceiptUpdate } from "@/lib/receipts/validation";
+import { categorySchema, type ReceiptUpdate } from "@/lib/receipts/validation";
 
 const withItems = { lineItems: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }] } };
 
@@ -53,7 +56,8 @@ export function createReceipt(
           quantityGrams: i.quantityGrams,
           totalCents: i.totalCents,
           category: i.category,
-          necessity: i.necessity
+          necessity: i.necessity,
+          scanGuess: i.scanGuess
         }))
       }
     },
@@ -64,9 +68,10 @@ export function createReceipt(
 /** Replace merchant/date/items on a receipt that is not yet approved. Returns null if not found. */
 export async function updateReceipt(userId: string, id: string, update: ReceiptUpdate) {
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.receipt.findFirst({ where: { id, userId } });
+    const existing = await tx.receipt.findFirst({ where: { id, userId }, include: withItems });
     if (!existing) return null;
     if (existing.status === "APPROVED") throw new ReceiptLockedError();
+    const originals = originalsOf(update.items, existing.lineItems);
     await tx.lineItem.deleteMany({ where: { receiptId: id } });
     return tx.receipt.update({
       where: { id },
@@ -75,7 +80,8 @@ export async function updateReceipt(userId: string, id: string, update: ReceiptU
         purchasedAt: new Date(update.purchasedAt),
         totalCents: update.items.reduce((s, i) => s + i.lineTotalCents, existing.taxCents ?? 0),
         lineItems: {
-          create: update.items.map((i) => ({
+          create: update.items.map((i, n) => ({
+            id: originals[n]?.id,
             description: i.name,
             productName: i.productName || null,
             shortName: i.shortName || null,
@@ -83,12 +89,46 @@ export async function updateReceipt(userId: string, id: string, update: ReceiptU
             quantityGrams: i.quantityGrams ?? null,
             totalCents: i.lineTotalCents,
             category: i.category,
-            necessity: i.necessity
+            necessity: i.necessity,
+            scanGuess: originals[n]?.scanGuess ?? undefined
           }))
         }
       },
       include: withItems
     });
+  });
+}
+
+/**
+ * The saved line item each updated item started as: the one with its id or, for a client that sends no ids, the
+ * one with the same text. Only this receipt's items count, and each one only once.
+ */
+function originalsOf<T extends { id: string; description: string }>(items: ReceiptUpdate["items"], saved: T[]) {
+  const left = new Set(saved);
+  return items.map((item) => {
+    const match = [...left].find((s) => (item.id ? s.id === item.id : s.description === item.name));
+    if (match) left.delete(match);
+    return match;
+  });
+}
+
+/** What the user has approved, oldest first, to learn their categories from. */
+export async function listReviewedItems(userId: string): Promise<ReviewedItem[]> {
+  const rows = await prisma.lineItem.findMany({
+    where: { receipt: { userId, status: "APPROVED" } },
+    select: { description: true, productName: true, shortName: true, category: true, scanGuess: true },
+    // Approving is the last change a receipt gets, so this is the order of approval.
+    orderBy: [{ receipt: { updatedAt: "asc" } }, { id: "asc" }]
+  });
+  return rows.flatMap((row): ReviewedItem[] => {
+    const category = categorySchema.safeParse(row.category).data;
+    if (!category) return [];
+    const guess = scanGuessSchema.safeParse(row.scanGuess).data;
+    if (guess) return [{ item: guess, category, corrected: category !== guess.shown }];
+    // Added by hand, or approved before guesses were kept. "Other" is also what an unset category looks like.
+    if (category === "other") return [];
+    const { description: text, productName, shortName } = row;
+    return [{ item: { text, productName, shortName, lookup: null, base: inferCategory(text) }, category, corrected: false }];
   });
 }
 

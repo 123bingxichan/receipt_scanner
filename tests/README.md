@@ -5,6 +5,7 @@ Layout:
 - `tests/unit`: parsing, validation, categorization, CSV, OCR providers, storage, error mapping. No database.
 - `tests/api`: route handlers called directly with the database layer mocked (real temp-dir storage, mock OCR).
 - `tests/integration`: the real routes against a real Postgres. Skipped unless `RUN_DB_TESTS=1`.
+- `tests/learning`: how much the learned categories help, on invented receipts and, where present, the private ones.
 - `tests/e2e`: browser-level upload, review, and dashboard flows (not written yet).
 
 ```bash

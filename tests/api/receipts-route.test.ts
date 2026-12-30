@@ -15,6 +15,7 @@ vi.mock("@/lib/db/receipts", () => {
   return {
     ReceiptLockedError,
     listReceipts: vi.fn(),
+    listReviewedItems: vi.fn(async () => []),
     getReceipt: vi.fn(),
     createReceipt: vi.fn(),
     updateReceipt: vi.fn(),

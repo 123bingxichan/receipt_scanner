@@ -2,14 +2,15 @@ import { inferCategory, inferNecessity } from "@/lib/categorize";
 import { identifyItems, sizeToGrams } from "@/lib/items/lookup";
 import type { ExtractedReceipt } from "@/lib/receipts/extract";
 
-/** Add what each item really is, its package size and a better category, where the lookup finds them. */
+/** Add what each item really is, its everyday name, its package size and a better category, where the lookup finds them. */
 export async function enrichReceipt(receipt: ExtractedReceipt): Promise<ExtractedReceipt> {
-  const identities = await identifyItems(
+  const { found: identities, unavailable } = await identifyItems(
     receipt.items.map((i) => ({ description: i.description, totalCents: i.totalCents, quantityText: i.quantityText })),
     receipt.merchantName
   );
   return {
     ...receipt,
+    lookupUnavailable: unavailable,
     items: receipt.items.map((item, n) => {
       const found = identities[n];
       if (!found) return item;
@@ -30,9 +31,11 @@ export async function enrichReceipt(receipt: ExtractedReceipt): Promise<Extracte
       return {
         ...item,
         productName: found.productName,
+        shortName: found.shortName,
         quantityText: size ?? guess ?? item.quantityText,
         quantityGrams: item.quantityGrams ?? (size ? sizeToGrams(size) : null) ?? found.grams ?? null,
         category,
+        lookupCategory: found.source === "gemini" ? found.category : null,
         necessity: category === item.category ? item.necessity : inferNecessity(found.productName)
       };
     })
