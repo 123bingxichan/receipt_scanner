@@ -7,6 +7,8 @@ export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
     include: ["tests/**/*.test.ts"],
+    // Password hashing is slow on purpose, and slower still while other tests run.
+    testTimeout: 30_000,
     env: {
       // Tests never call the item lookup services; tests/unit/item-lookup.test.ts stubs them.
       ITEM_LOOKUP: "off",
