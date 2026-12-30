@@ -27,7 +27,7 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
   person left open can't put them back.
 - **Errors and logs** don't include receipt text, addresses, keys or database details in production.
 - **No-sign-in mode** (`LOCAL_NO_SIGN_IN`) can't work in a production build, on Vercel, or on a server that other
-  devices can reach.
+  devices can reach. The development server also refuses its live-reload channel to other sites open in the browser.
 
 ## Known limits
 

@@ -15,6 +15,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Naming any address makes the development server refuse its live-reload channel to every site that isn't listed.
+  // "localhost" is always allowed.
+  allowedDevOrigins: ["127.0.0.1"],
   // Carries its own WebAssembly decoder; load it as is instead of bundling it.
   serverExternalPackages: ["libheif-js"],
   // Files each server function takes along. Never this computer's settings or photos, even if someone

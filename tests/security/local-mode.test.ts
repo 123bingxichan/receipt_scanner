@@ -1,9 +1,14 @@
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localUserAllowed, safeNext, secureCookies } from "@/lib/auth/config";
 import { devServer } from "@/scripts/lib/dev-server.mjs";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 const from = (host: string) => ({ headers: new Headers({ host }) });
 
 describe("using the app without signing in", () => {
@@ -65,5 +70,22 @@ describe("where sign-in goes next", () => {
     for (const next of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "/\t/evil.example", "/api/auth/sign-out", "/sign-in", "", undefined]) {
       expect([next, safeNext(next)]).toEqual([next, "/"]);
     }
+  });
+});
+
+describe("the development server", () => {
+  /** What Next.js does with a connection to its live-reload channel, given this app's settings. */
+  async function isRefused(origin: string) {
+    const { blockCrossSite } = await import("next/dist/server/lib/router-utils/block-cross-site");
+    const { default: config } = await import("@/next.config");
+    const end = vi.fn();
+    const request = { url: "/_next/webpack-hmr", headers: { origin } } as unknown as IncomingMessage;
+    return blockCrossSite(request, { end } as unknown as Duplex, config.allowedDevOrigins, "127.0.0.1");
+  }
+
+  it("refuses its live-reload channel to other sites open in the same browser", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const origin of ["https://evil.example", "http://localhost.evil.example:3000"]) expect([origin, await isRefused(origin)]).toEqual([origin, true]);
+    for (const origin of ["http://localhost:3000", "http://127.0.0.1:3000"]) expect([origin, await isRefused(origin)]).toEqual([origin, false]);
   });
 });
