@@ -64,6 +64,7 @@ run("accounts", () => {
   async function withEmail() {
     vi.stubEnv("RESEND_API_KEY", "test-only");
     vi.stubEnv("EMAIL_FROM", "Receipts <receipts@example.com>");
+    vi.stubEnv("APP_URL", `https://${HOST}`);
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url) !== "https://api.resend.com/emails") return real(url, init);
@@ -177,7 +178,6 @@ run("accounts", () => {
 
     it("sends a link to an approved address only, and answers the same for others", async () => {
       await withEmail();
-      vi.stubEnv("APP_URL", `https://${HOST}`);
       const [approved, outsider] = [newEmail(), newEmail()];
       approve(approved);
       const replies = [];
@@ -203,6 +203,25 @@ run("accounts", () => {
       const signedIn = await auth("sign-in/email", { body: { email: approved, password } });
       expect(await whoAmI(cookiesOf(signedIn))).toBeTruthy();
       expect((await (await database()).user.findUnique({ where: { email: approved } }))?.emailVerified).toBe(true);
+    });
+
+    it("sends no link when it doesn't know its own address, whatever address the request claims, and logs why", async () => {
+      await withEmail();
+      vi.stubEnv("APP_URL", "");
+      vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const [approved, outsider] = [newEmail(), newEmail()];
+      approve(approved);
+      const replies = [];
+      for (const email of [approved, outsider]) {
+        const response = await auth("request-password-reset", { body: { email }, headers: { host: "evil.example", origin: "https://evil.example" } });
+        replies.push([response.status, await response.json()]);
+      }
+      expect(replies[0]).toEqual(replies[1]);
+      expect(replies[0][0]).toBe(200);
+      await vi.waitFor(() => expect(logged.mock.calls.join()).toContain("APP_URL"));
+      expect(logged.mock.calls.join()).not.toContain(approved);
+      expect(sent).toHaveLength(0);
     });
 
     it("answers a burst of requests the same for an approved address and any other", async () => {

@@ -151,11 +151,15 @@ function createAuth() {
       resetPasswordTokenExpiresIn: HOUR,
       ...(emailConfigured()
         ? {
-            sendResetPassword: async ({ user, token }: { user: { id: string; email: string }; token: string }, request?: Request) => {
+            sendResetPassword: async ({ user, token }: { user: { id: string; email: string }; token: string }) => {
               if (!isApproved(user.email)) return;
+              const site = appUrl();
+              if (!site) {
+                console.error("A password link wasn't sent: APP_URL isn't set, so the app doesn't know its own address to put in it.");
+                return;
+              }
               // Here, after the answer has gone out, so that nothing about the answer tells it was reached.
               if (!(await consume(`password-links:${normalizeEmail(user.email)}`, LINKS_SENT.max, LINKS_SENT.window)).allowed) return;
-              const site = appUrl(request ? new URL(request.url).origin : undefined);
               const isNew = !(await prisma.account.findFirst({ where: { userId: user.id }, select: { id: true } }));
               // After "#", so the token never reaches server logs.
               await sendEmail(passwordLinkEmail(user.email, `${site}/set-password#token=${token}`, isNew));

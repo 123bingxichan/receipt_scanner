@@ -1,4 +1,4 @@
-import { approvedEmails } from "@/lib/auth/config";
+import { approvedEmails, appUrl, emailConfigured } from "@/lib/auth/config";
 import { prisma } from "@/lib/db/client";
 import { databaseUrlProblem } from "@/lib/db/url.mjs";
 import { storageProblem } from "@/lib/storage";
@@ -28,6 +28,7 @@ export async function setupProblems(): Promise<string[]> {
   }
   if ((process.env.AUTH_SECRET?.trim().length ?? 0) < 32) problems.push("AUTH_SECRET is missing or shorter than 32 characters.");
   if (!approvedEmails().size) problems.push("ALLOWED_EMAILS is empty, so nobody can sign in. Put your email address in it.");
+  if (emailConfigured() && !appUrl()) problems.push("APP_URL is missing, so password links can't be emailed. Put this site's address in it.");
   const storage = storageProblem();
   if (storage) problems.push(storage);
   if ((process.env.OCR_PROVIDER ?? "mock") === "mock") {

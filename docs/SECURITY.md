@@ -7,7 +7,7 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - **Signing in.** Email and password (hashed with scrypt), sessions in the database, cookies that scripts can't read
   and that travel only over https. Only addresses in `ALLOWED_EMAILS` can join or stay signed in, checked on every
   request. Joining also needs an invite code, or a link sent to the address. Using a password link, or changing the
-  password, ends the person's other links.
+  password, ends the person's other links. Links always use the address in the app's settings, never the request's.
 - **Every page and API route** needs a signed-in user. Middleware turns away requests without a session, and each
   page and route checks again. A test finds every route file and fails for one that doesn't.
 - **Ownership.** Every query is limited to the signed-in person. Someone else's receipt, photo or recipe answers 404.

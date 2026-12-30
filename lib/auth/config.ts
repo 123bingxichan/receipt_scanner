@@ -64,11 +64,10 @@ export function localUserAllowed(request: { headers: Headers; url?: string }): b
   return isLocalHost(host);
 }
 
-/** The site's own address, for links in emails. A request's Host header can be forged, so prefer known ones. */
-export function appUrl(fallback?: string): string | undefined {
+/** The site's own address, for links in emails, if it is known. Never the request's, which the sender can make up. */
+export function appUrl(): string | undefined {
   const known = env("APP_URL") ?? env("VERCEL_PROJECT_PRODUCTION_URL");
-  if (!known) return fallback;
-  return (/^https?:\/\//.test(known) ? known : `https://${known}`).replace(/\/+$/, "");
+  return known && (/^https?:\/\//.test(known) ? known : `https://${known}`).replace(/\/+$/, "");
 }
 
 /** Cookies only travel over https, except on a production build tried out at http://localhost. */
