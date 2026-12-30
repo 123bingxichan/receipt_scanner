@@ -6,6 +6,7 @@ import { after } from "next/server";
 import {
   appUrl,
   authSecret,
+  COOKIE_PREFIX,
   emailConfigured,
   googleConfigured,
   isApproved,
@@ -66,7 +67,7 @@ function createAuth() {
     session: { expiresIn: 60 * DAY, updateAge: DAY },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: true, trustedProviders: [] } },
     advanced: {
-      cookiePrefix: "receipt-scan",
+      cookiePrefix: COOKIE_PREFIX,
       useSecureCookies: secureCookies(),
       disableCSRFCheck: false,
       disableOriginCheck: false,

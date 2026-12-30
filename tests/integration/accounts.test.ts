@@ -2,6 +2,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SESSION_COOKIES } from "@/lib/auth/config";
 import { pngFile } from "../helpers/photo";
 import { auth, cookiesOf, HOST, params, randomEmail, randomIp, randomPassword, siteRequest } from "../helpers/people";
 
@@ -261,6 +262,8 @@ run("accounts", () => {
       const { password } = await join(email);
       const response = await auth("sign-in/email", { body: { email, password } });
       const session = response.headers.getSetCookie().find((c) => c.includes("session_token"))!;
+      // middleware.ts looks for this name.
+      expect(SESSION_COOKIES).toContain(session.split("=")[0]);
       expect(session).toMatch(/HttpOnly/i);
       expect(session).toMatch(/SameSite=Lax/i);
       expect(session).toMatch(/Path=\//i);

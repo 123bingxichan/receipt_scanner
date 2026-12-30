@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localUserAllowed, safeNext, secureCookies } from "@/lib/auth/config";
+import { devServer } from "@/scripts/lib/dev-server.mjs";
 
 afterEach(() => vi.unstubAllEnvs());
 const from = (host: string) => ({ headers: new Headers({ host }) });
@@ -14,6 +16,25 @@ describe("using the app without signing in", () => {
     for (const value of ["", "off", "true", "1"]) {
       vi.stubEnv("LOCAL_NO_SIGN_IN", value);
       expect(localUserAllowed(from("localhost:3000"))).toBe(false);
+    }
+  });
+
+  it("is refused by a server that other devices might reach, whatever the Host header claims", () => {
+    vi.stubEnv("LOCAL_NO_SIGN_IN", "on");
+    for (const reach of ["", "network", "yes"]) {
+      vi.stubEnv("SERVER_REACH", reach);
+      expect([reach, localUserAllowed(from("localhost:3000"))]).toEqual([reach, false]);
+    }
+  });
+
+  it("goes with a dev server that listens on this computer only, unless told otherwise", () => {
+    expect(JSON.parse(readFileSync("package.json", "utf8")).scripts.dev).toBe("node scripts/dev.mjs");
+    expect(devServer(["--port", "3003"])).toEqual({
+      args: ["dev", "--turbopack", "-H", "localhost", "--port", "3003"],
+      env: { SERVER_REACH: "this-computer" }
+    });
+    for (const extra of [["-H", "0.0.0.0"], ["-H0.0.0.0"], ["--hostname", "0.0.0.0"], ["--hostname=0.0.0.0"], ["--host", "::"], ["--port", "3003", "-H", "10.0.0.5"]]) {
+      expect([extra, devServer(extra).env.SERVER_REACH]).toEqual([extra, "network"]);
     }
   });
 

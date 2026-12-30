@@ -36,6 +36,10 @@ export function signUpMode(): SignUpMode {
   return env("SIGNUP_INVITE_CODE") ? "invite" : "closed";
 }
 
+export const COOKIE_PREFIX = "receipt-scan";
+/** What Better Auth names the session cookie, over http (a computer) and https (the live site). */
+export const SESSION_COOKIES = [`${COOKIE_PREFIX}.session_token`, `__Secure-${COOKIE_PREFIX}.session_token`];
+
 export const MIN_PASSWORD = 10;
 export const MAX_PASSWORD = 128;
 
@@ -45,12 +49,17 @@ const isLocalHost = (host: string | null | undefined) =>
 
 /**
  * Whether this request may use the app without signing in, as the laptop's one local user. Needs all of:
- * a development server (never a production build), not on Vercel, LOCAL_NO_SIGN_IN=on, and a browser on
- * this same computer. NODE_ENV is fixed when the app is built, so no setting can turn this on in production.
+ *   - a development server. NODE_ENV is fixed when the app is built, so no setting turns this on in production;
+ *   - LOCAL_NO_SIGN_IN=on, and not on Vercel;
+ *   - a server that only this computer can reach. "npm run dev" listens that way and then says so in
+ *     SERVER_REACH; a server started differently doesn't qualify. This is what keeps other devices out,
+ *     because the Host header below is whatever the sender writes in it;
+ *   - a localhost address in the browser. That stops a website whose name was pointed at this computer.
  */
 export function localUserAllowed(request: { headers: Headers; url?: string }): boolean {
   if (process.env.NODE_ENV === "production") return false;
   if (process.env.VERCEL || env("LOCAL_NO_SIGN_IN") !== "on") return false;
+  if (env("SERVER_REACH") !== "this-computer") return false;
   const host = request.headers.get("host") ?? (request.url ? new URL(request.url).host : null);
   return isLocalHost(host);
 }

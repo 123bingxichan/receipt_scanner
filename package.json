@@ -7,7 +7,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "next dev --turbopack -H localhost",
+    "dev": "node scripts/dev.mjs",
     "build": "next build",
     "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",

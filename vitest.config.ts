@@ -13,6 +13,7 @@ export default defineConfig({
       // Act as the local user, with no limits that need a database. The tests of sign-in and of the
       // limits turn these back on. Neither setting does anything in a production build.
       LOCAL_NO_SIGN_IN: "on",
+      SERVER_REACH: "this-computer",
       RATE_LIMITS: "off"
     }
   }

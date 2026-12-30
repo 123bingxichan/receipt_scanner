@@ -1,6 +1,5 @@
-import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
-import { googleConfigured, localUserAllowed } from "@/lib/auth/config";
+import { googleConfigured, localUserAllowed, SESSION_COOKIES } from "@/lib/auth/config";
 
 /** Reachable without signing in. Everything else, including pages and APIs added later, is not. */
 const PUBLIC_PAGES = new Set(["/sign-in", "/sign-up", "/forgot-password", "/set-password"]);
@@ -17,7 +16,7 @@ const isPublic = (path: string) =>
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (!isPublic(pathname) && !getSessionCookie(request, { cookiePrefix: "receipt-scan" }) && !localUserAllowed(request)) {
+  if (!isPublic(pathname) && !SESSION_COOKIES.some((name) => request.cookies.has(name)) && !localUserAllowed(request)) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Sign in to continue." }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
     }
