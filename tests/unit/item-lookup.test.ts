@@ -31,7 +31,7 @@ describe("parseGeminiAnswer", () => {
   it("reads the JSON array even inside a code fence", () => {
     const text = 'Here you go:\n```json\n[{"i":0,"product":"Oaxaca cheese","size":"8 oz","category":"dairy"}]\n```';
     expect(parseGeminiAnswer(text, 2)).toEqual([
-      { productName: "Oaxaca cheese", size: "8 oz", category: "dairy", source: "gemini" },
+      { productName: "Oaxaca cheese", size: "8 oz", guess: null, grams: null, category: "dairy", source: "gemini" },
       null
     ]);
   });
@@ -43,9 +43,19 @@ describe("parseGeminiAnswer", () => {
       { i: 7, product: "Ghost", size: null, category: "other" }
     ]);
     expect(parseGeminiAnswer(text, 2)).toEqual([
-      { productName: "Cheese", size: null, category: null, source: "gemini" },
+      { productName: "Cheese", size: null, guess: null, grams: null, category: null, source: "gemini" },
       null
     ]);
+  });
+
+  it("keeps a rough amount guess and an estimated weight", () => {
+    const text = JSON.stringify([
+      { i: 0, product: "Corn tortillas", size: null, guess: "about 20 small tortillas", grams: 453.6, category: "pantry" },
+      { i: 1, product: "Bag fee", size: null, guess: null, grams: -1, category: "other" }
+    ]);
+    const [tortillas, fee] = parseGeminiAnswer(text, 2);
+    expect(tortillas).toMatchObject({ guess: "20 small tortillas", grams: 454 });
+    expect(fee).toMatchObject({ guess: null, grams: null });
   });
 
   it("returns nothing for a reply that is not JSON", () => {
@@ -108,7 +118,8 @@ describe("searchOpenFoodFacts", () => {
 });
 
 describe("identifyItems", () => {
-  it("asks Gemini once for the whole receipt, with Google Search and the store name", async () => {
+  it("asks Gemini once for the whole receipt, with the store name and Google Search when turned on", async () => {
+    vi.stubEnv("GEMINI_SEARCH", "on");
     const fetchMock = vi.fn().mockResolvedValue(
       geminiReply(
         JSON.stringify([
@@ -124,12 +135,21 @@ describe("identifyItems", () => {
     expect(found.map((f) => f?.productName)).toEqual(["Oaxaca cheese", "Shrimp crackers"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain("gemini-2.5-flash-lite:generateContent");
+    expect(String(url)).toContain("gemini-3.5-flash-lite:generateContent");
     expect(init.headers["x-goog-api-key"]).toBe("test-key");
     const body = JSON.parse(init.body);
     expect(body.tools).toEqual([{ google_search: {} }]);
     expect(body.contents[0].parts[0].text).toContain("from Berkeley Bowl");
     expect(body.contents[0].parts[0].text).toContain("0. TALAVERA OAXACA | $6.99");
+  });
+
+  it("leaves Google Search off by default, since it needs billing on new keys", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(geminiReply("[]"));
+    vi.stubGlobal("fetch", fetchMock);
+    await identifyItems(ITEMS.slice(0, 1), null);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.tools).toBeUndefined();
+    expect(body.contents[0].parts[0].text).not.toContain("Search the web");
   });
 
   it("falls back to Open Food Facts for what Gemini can't place, or when Gemini fails", async () => {
@@ -191,6 +211,25 @@ describe("enrichReceipt", () => {
       category: "dairy"
     });
     expect(items[1]).toMatchObject({ productName: "White garlic", quantityText: "0.22 lb", quantityGrams: 100 });
+  });
+
+  it("shows Gemini's amount guess with a ~ when the receipt and package size say nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        geminiReply(
+          JSON.stringify([
+            { i: 0, product: "White corn tortillas", size: null, guess: "about 20 small tortillas", grams: 450, category: "pantry" },
+            { i: 1, product: "Oaxaca cheese", size: "8 oz", guess: "8 oz ball", grams: 227, category: "dairy" }
+          ])
+        )
+      )
+    );
+    const { items } = await enrichReceipt(extractReceipt("Store\nGUE WHT CORN TORTL\t1.99\nTALAVERA OAXACA\t6.99"));
+
+    expect(items[0]).toMatchObject({ quantityText: "~20 small tortillas", quantityGrams: 450 });
+    // An exact package size beats the guess.
+    expect(items[1]).toMatchObject({ quantityText: "8 oz", quantityGrams: 227 });
   });
 
   it("lets a database match fill in only items the keyword rules called other", async () => {

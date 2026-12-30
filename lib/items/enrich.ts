@@ -25,11 +25,13 @@ export async function enrichReceipt(receipt: ExtractedReceipt): Promise<Extracte
       // means nothing for loose produce.
       const size =
         item.quantityText || (found.source === "openfoodfacts" && category === "produce") ? null : found.size;
+      // Otherwise show Gemini's rough guess ("~20 small tortillas"), marked with "~" as an estimate.
+      const guess = !item.quantityText && !size && found.guess ? `~${found.guess}` : null;
       return {
         ...item,
         productName: found.productName,
-        quantityText: size ?? item.quantityText,
-        quantityGrams: size ? sizeToGrams(size) : item.quantityGrams,
+        quantityText: size ?? guess ?? item.quantityText,
+        quantityGrams: item.quantityGrams ?? (size ? sizeToGrams(size) : null) ?? found.grams ?? null,
         category,
         necessity: category === item.category ? item.necessity : inferNecessity(found.productName)
       };

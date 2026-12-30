@@ -8,13 +8,15 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  email     String    @unique
-  name      String?
-  receipts  Receipt[]
-  expenses  Expense[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id         String      @id @default(cuid())
+  email      String      @unique
+  name       String?
+  receipts   Receipt[]
+  expenses   Expense[]
+  recipes    Recipe[]
+  pantryUses PantryUse[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
 }
 
 model Receipt {
@@ -91,6 +93,46 @@ model Category {
   expenses  Expense[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+/// A recipe the user costs out against what they've bought.
+model Recipe {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  servings        Int         @default(1)
+  /// The ingredient list as entered: one ingredient per line, recipe style or CSV.
+  ingredientsText String
+  sourceUrl       String?
+  /// The last cost estimate (lib/recipes/estimate.ts RecipeEstimate), refreshed on demand.
+  estimate        Json?
+  estimatedAt     DateTime?
+  uses            PantryUse[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+/// Something taken out of the pantry: what a cooked recipe used, or an item marked used up.
+model PantryUse {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The pantry item: its product name (or receipt text), lowercased (lib/pantry/estimate.ts productKey).
+  productKey String
+  /// Grams used; null means the item was marked used up.
+  grams      Float?
+  /// The recipe that was cooked, when this use came from cooking it.
+  recipeId   String?
+  recipe     Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  /// Local clock time, stored as UTC like receipt times. Every use from one cooking shares it.
+  usedAt     DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([userId, usedAt])
+  @@index([recipeId, usedAt])
 }
 
 enum ReceiptStatus {

@@ -45,9 +45,14 @@
 
 ## Done since
 
-- Item lookup: each receipt line gets what it really is, its package size and a better category, from Gemini with Google Search (free key) and the free Open Food Facts database (`lib/items/`).
+- Item lookup: each receipt line gets what it really is, its package size and a better category, from Gemini (free key; Google Search only with billing) and the free Open Food Facts database (`lib/items/`).
+- Amount guesses: when the receipt shows no size, Gemini guesses how much was bought from the product and price (for example "~20 small tortillas") plus a rough weight. Guesses show with a "~".
+- Recipes (`lib/recipes/`, `/recipes`): paste an ingredient list or a CSV of items and amounts. Each line is converted to grams and priced from your own receipts first, otherwise from a typical Berkeley Trader Joe's or Safeway price (Gemini, or a built-in table when Gemini is off). Shows the whole-recipe cost and the cost per serving for any number of servings.
+- New front end: dashboard, scan and review, pantry with price history, receipts by month, and recipes. Sidebar on desktop, tab bar on phones, light and dark.
+- Pantry (`lib/pantry/`, `/pantry`): an estimate of how much of each item is left. Cooking a recipe ("I made this") takes its amounts out, an item can be marked used up, and food older than it usually keeps counts as gone.
+- Dashboard bars per day, week or month, and an average spent per day.
 
 ## Queued
 
-- Recipe input: enter a recipe as a list or CSV of items with a weight per item, for cost-per-dish analysis.
-- Improve the front end.
+- Let a recipe ingredient be matched to a specific purchase by hand when the automatic match is wrong.
+- Re-run item lookup on receipts saved before it existed.

@@ -21,12 +21,14 @@ const KNOWN_STORES = ["Safeway", "Trader Joe's", "Berkeley Bowl", "Nijiya Market
 const PRICE_AT_END = /(?:^|\s)[^\w\s.,()/@-]?\s?(\d{1,5}\.\d{2})(?!\s?(?:lb|oz|kg|ct)\b)\d?(?:[\s.]*[^\d\s.,%/()-]{1,2}|\s\d)?$/i;
 const EXTRA_PRICE = /\s+\$?\d{1,5}[.-]\d{2}$/;
 // OCR reads "lb" as "1b", "Ib" or "16", and "@" as almost anything.
-const WEIGHT_LINE = /^(\d{1,3}\.\d{2})\s?(?:[l1I|][bBD6])\s?\S{0,2}\s?\$?(\d{1,4}\.\d{2})\s?(?:\/\s?\S{2}(?:\s+(.*))?)?$/;
+const WEIGHT_LINE = /^(\d{1,3}\.\d{2})[\s.]?(?:[l1I|][bBD6])\s?\S{0,2}\s?\$?(\d{1,4}\.\d{2})\s?(?:\/\s?\S{2}(?:\s+(.*))?)?$/;
 const COUNT_LINE = /^[\dZ]{1,3}\s?@/;
 const QTY_PATTERN = /(\d+(?:\.\d+)?)\s?(x|ct|lb|kg|oz)\b/i;
 const DATE_PATTERN = /(?<![\d/-])(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})(?![\d/-])/;
 const TIME_PATTERN = /(\d{1,2}:\d{2}(?:\s?[AP]M)?)/i;
 const DISCOUNT = /savings|coupon|cash\s?off|discount|-\s?\d+\.\d{2}$/i;
+// Costco prints an instant discount under its item: the item's code after a slash, then "19.00-A".
+const ITEM_DISCOUNT = /\/\s?\d{4,}\s+(\d{1,4}\.\d{2})\s?-/;
 const SUMMARY = /^\W*(?:sub\s?total|(?:sales\s+)?tax|(?:grand\s+)?total|balance|amount due|change|cash|debit|credit|visa|master\s?card|amex)\b/i;
 const END_OF_ITEMS = /^\W*(?:sub\s?total|(?:grand\s+)?total|balance|amount due)\b/i;
 const TAX_OR_BALANCE = /^\W*(?:tax|balance|total)\W*$/i;
@@ -36,15 +38,18 @@ function cleanLines(fullText: string): string[] {
   const lines = fullText
     .split(/\r?\n/)
     .map((line) => {
-      const cells = line.split("\t").map((cell) =>
+      const cells = line.split("\t").map((cell, column) =>
         cell
           .trim()
-          .replace(/(\d),(\d{2})(?!\d)/g, "$1.$2") // 1,59 -> 1.59
+          .replace(/(\d),\s?(\d{2})(?!\d)/g, "$1.$2") // 1,59 or 1, 59 -> 1.59
+          .replace(/^(\d{1,3}):(\d{2})(?=\s?[B-OQ-Z]$)/, column ? "$1.$2" : "$&") // 10:11 F -> 10.11 F (not a time)
           .replace(/(^|[\s$])[OD][OU]?\.(\d{2})\b/g, "$10.$2") // O.99, DU.99 -> 0.99
       );
       // Text to the right of the price is background clutter in the photo, not part of the receipt.
       const price = cells.map((cell) => PRICE_AT_END.test(cell)).lastIndexOf(true);
-      if (price > 0 && cells.slice(price + 1).every((cell) => !/\d/.test(cell))) cells.length = price + 1;
+      // Digits there could be a misread "You Pay" price, unless this price has its tax flag: that ends the row.
+      const isLastColumn = /\d\s?[A-Z]$/.test(cells[price] ?? "");
+      if (price > 0 && (isLastColumn || cells.slice(price + 1).every((cell) => !/\d/.test(cell)))) cells.length = price + 1;
       return cells.join(" ").replace(/\s+/g, " ").trim();
     })
     .filter(Boolean);
@@ -101,13 +106,8 @@ function parseItems(lines: string[]): ParsedReceiptItem[] {
 
   const add = (description: string, lineTotal: number) => {
     const qty = description.match(QTY_PATTERN);
-    const quantity = qty ? Number(qty[1]) : null;
-    const item: ParsedReceiptItem = {
-      description,
-      quantity,
-      unitPrice: quantity && quantity > 0 ? round2(lineTotal / quantity) : null,
-      lineTotal: round2(lineTotal)
-    };
+    const item: ParsedReceiptItem = { description, quantity: qty ? Number(qty[1]) : null, unitPrice: null, lineTotal: null };
+    setTotal(item, lineTotal);
     if (weight) setWeight(item, weight.pounds);
     weight = null;
     nameAwaitingPrice = null;
@@ -129,12 +129,19 @@ function parseItems(lines: string[]): ParsedReceiptItem[] {
       if (weighed[3]) priceAwaitingName = amountAtEnd(weighed[3]);
       continue;
     }
+    const discount = line.match(ITEM_DISCOUNT);
+    if (discount) {
+      const amount = Number(discount[1]);
+      const item = [...items].reverse().find((i) => (i.lineTotal ?? 0) >= amount);
+      if (item) setTotal(item, item.lineTotal! - amount);
+      continue;
+    }
     if (COUNT_LINE.test(line) || DISCOUNT.test(line) || SUMMARY.test(line)) continue;
 
     const price = line.match(PRICE_AT_END);
     const name = (price ? line.slice(0, price.index) : line)
       .replace(EXTRA_PRICE, "") // "Price" column before "You Pay"
-      .replace(/^(?:\d{4,}|[$S]\d{3})\s+/, "") // product code
+      .replace(/^(?:[A-Z]\s+)?(?:\d{4,}|[$S]\d{3})\s+/, "") // product code, after Costco's "E" (tax exempt) flag
       .trim();
     const hasName = /[A-Za-z]{2}/.test(name);
 
@@ -151,10 +158,15 @@ function parseItems(lines: string[]): ParsedReceiptItem[] {
   return items;
 }
 
+function setTotal(item: ParsedReceiptItem, lineTotal: number) {
+  item.lineTotal = round2(lineTotal);
+  item.unitPrice = item.quantity ? round2(lineTotal / item.quantity) : null;
+}
+
 function setWeight(item: ParsedReceiptItem, pounds: string) {
   item.quantityText = `${pounds} lb`;
   item.quantity = Number(pounds);
-  item.unitPrice = item.quantity > 0 && item.lineTotal !== null ? round2(item.lineTotal / item.quantity) : null;
+  if (item.lineTotal !== null) setTotal(item, item.lineTotal);
 }
 
 const lettersOf = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");

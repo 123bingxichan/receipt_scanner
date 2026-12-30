@@ -1,5 +1,5 @@
-import { ReceiptDashboardApp } from "@/components/receipt-dashboard-app";
+import { Dashboard } from "@/components/dashboard";
 
 export default function HomePage() {
-  return <ReceiptDashboardApp />;
+  return <Dashboard />;
 }
