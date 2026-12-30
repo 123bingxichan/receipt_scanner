@@ -3,9 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "Receipt scanner and personal finance tracker.",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev --turbopack -H localhost",
     "build": "next build",
+    "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -15,7 +19,10 @@
     "format:check": "prettier --check .",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "cloud:settings": "vite-node --config vitest.config.ts scripts/cloud-settings.ts",
+    "cloud:copy": "vite-node --config vitest.config.ts scripts/copy-to-cloud.ts",
+    "account": "vite-node --config vitest.config.ts scripts/account.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -38,6 +45,7 @@
     "prettier": "^3.4.0",
     "prisma": "^5.22.0",
     "typescript": "^5.7.0",
+    "vite-node": "^2.1.9",
     "vitest": "^2.1.0"
   },
   "overrides": {

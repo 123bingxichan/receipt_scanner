@@ -11,8 +11,8 @@ build/
 
 # env
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # database
 *.db
