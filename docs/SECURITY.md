@@ -17,7 +17,9 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
   drops location data and anything hidden in the file.
 - **Limits**, counted in the database: sign-in tries, invite codes, scans and price estimates.
 - **The browser** runs only the app's own scripts (content security policy), and other sites can't frame the app or
-  send changes to it. The service worker stores one offline page and never receipts.
+  send changes to it. The service worker stores one offline page with its fonts, and never receipts.
+- **Unsaved review edits** stay in the browser so that a closed page or an expired session doesn't lose them. They are
+  removed on saving, signing out, deleting the account, or when someone else signs in on that device.
 - **Errors and logs** don't include receipt text, addresses, keys or database details in production.
 - **No-sign-in mode** (`LOCAL_NO_SIGN_IN`) can't work in a production build, on Vercel, or on a server that other
   devices can reach.
@@ -30,6 +32,8 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - Twenty wrong passwords pause sign-in for that address for up to 15 minutes, for its owner too. Devices already
   signed in keep working.
 - There is no second factor.
+- If a session ends by itself, the unsaved edits stay in that browser until the next sign-in. Sign out on a shared
+  device.
 - Photos go to OCR.space and item text goes to Google Gemini.
 - The free Supabase plan has no backups.
 
@@ -38,5 +42,7 @@ What protects people's receipts, and what doesn't. `tests/security` and `tests/i
 - Wrap API routes in `withApiErrors`. Add `{ limit: ... }` if they use OCR or Gemini.
 - Call `requirePageUser` first in every page.
 - Limit every query by the signed-in user's ID.
+- In the browser, call the API through `lib/client/fetch.ts`. It sends an expired session to sign-in and back again.
+- Anything about receipts kept in the browser goes through `lib/client/drafts.ts`, so that signing out removes it.
 - Enable row level security in the migration that adds a table.
 - Don't trust OCR output without the person's review, and don't log it.

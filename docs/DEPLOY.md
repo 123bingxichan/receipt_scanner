@@ -79,7 +79,10 @@ These parts could not be tested before the app was online, so check them now:
 
 - [ ] Scan a receipt with the camera from the installed app. The items should be right, not sample ones.
 - [ ] Pick a photo from your library.
-- [ ] Open the receipt's photo. This shows that Supabase is storing photos.
+- [ ] Open the receipt's photo. This shows that Supabase is storing photos. Pinch to zoom, then swipe from the left
+      edge to go back. You should be on the receipt again.
+- [ ] While reviewing, swipe an item left and delete it.
+- [ ] Change an item's category, save, and scan the same receipt again. It should come up with your category.
 - [ ] In Supabase, open **Storage**. The `receipts` bucket should **not** be marked Public.
 - [ ] In Supabase, open **Advisors > Security**. There should be no errors. Notes saying "RLS enabled, no policy"
       are intended: they mean nobody gets in that way.
@@ -90,10 +93,12 @@ These parts could not be tested before the app was online, so check them now:
 After creating your account online:
 
 ```bash
+npx prisma migrate deploy
 npm run cloud:copy -- you@example.com
 ```
 
-Use your own address. It copies receipts, photos, recipes and pantry into your online account. Nothing on this
+The first line updates the database on this computer. Use your own address in the second. It copies receipts, photos,
+recipes, pantry and the category corrections the app learns from into your online account. Nothing on this
 computer changes, and running it again only adds what is missing. From then on the two copies are separate: a
 receipt scanned on your phone does not appear on this computer.
 

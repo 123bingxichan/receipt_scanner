@@ -42,6 +42,8 @@ run("the owner's command line tools", () => {
   it("copies one person's data to another database, once, and leaves the original", async () => {
     const { copyPerson } = await import("@/lib/db/copy");
     const [owner, stranger] = [await person(), await person()];
+    // What the scan guessed, which the app learns from once it's corrected (lib/learning).
+    const scanGuess = { text: "RICE", productName: null, shortName: null, lookup: null, base: "produce", shown: "produce" };
     await here.receipt.create({ data: { userId: stranger.id, imageUrl: "stranger/x.jpg" } });
     const receipt = await here.receipt.create({
       data: {
@@ -49,7 +51,7 @@ run("the owner's command line tools", () => {
         imageUrl: `${owner.id}/a.png`,
         mimeType: "image/png",
         merchantName: "Shop",
-        lineItems: { create: [{ description: "MILK", totalCents: 469 }, { description: "RICE", totalCents: 1099 }] }
+        lineItems: { create: [{ description: "MILK", totalCents: 469 }, { description: "RICE", totalCents: 1099, category: "pantry", scanGuess }] }
       }
     });
     const { id: categoryId } = await here.category.upsert({ where: { name: "pantry" }, update: {}, create: { name: "pantry" } });
@@ -73,6 +75,7 @@ run("the owner's command line tools", () => {
     const [copied] = await there.receipt.findMany({ include: { lineItems: true, expense: true } });
     expect(copied).toMatchObject({ userId: account.id, imageUrl: `${account.id}/a.jpg`, mimeType: "image/jpeg", merchantName: "Shop", createdAt: receipt.createdAt });
     expect(copied.lineItems).toHaveLength(2);
+    expect(copied.lineItems).toContainEqual(expect.objectContaining({ description: "RICE", category: "pantry", scanGuess }));
     expect(copied.expense).toMatchObject({ amountCents: 1568, categoryId: category.id });
     expect((await there.pantryUse.findFirst())?.recipeId).toBe(recipe.id);
     expect(await there.receipt.count()).toBe(1);
