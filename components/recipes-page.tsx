@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { BookIcon, PlusIcon } from "@/components/icons";
-import { Card, Empty, Loading, PageHead } from "@/components/ui";
+import { Card, Empty, LoadFailed, Loading, PageHead } from "@/components/ui";
 import { useApi } from "@/lib/client/fetch";
 import { formatUsd, pluralize } from "@/lib/format";
 import type { RecipeRecord } from "@/lib/recipes/validation";
 
 export function RecipesPage() {
-  const { data, loading, error } = useApi<{ recipes: RecipeRecord[] }>("/api/recipes");
+  const { data, loading, error, reload } = useApi<{ recipes: RecipeRecord[] }>("/api/recipes");
   if (loading && !data) return <Loading />;
+  if (error && !data) return <LoadFailed title="Recipes" what="recipes" error={error} onRetry={reload} />;
   const recipes = data?.recipes ?? [];
 
   return (

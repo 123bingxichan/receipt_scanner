@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { CategoryIcon, ChevronIcon, DownloadIcon, ReceiptIcon } from "@/components/icons";
-import { Card, DayTile, Empty, Loading, PageHead } from "@/components/ui";
+import { Card, DayTile, Empty, LoadFailed, Loading, PageHead } from "@/components/ui";
 import { PhotoDialog } from "@/components/photo-dialog";
 import { sendJson, useApi } from "@/lib/client/fetch";
 import {
@@ -126,6 +126,7 @@ export function ReceiptsPage() {
   }
 
   if (approved.loading && !approved.data) return <Loading />;
+  if (approved.error && !approved.data) return <LoadFailed title="Receipts" what="receipts" error={approved.error} onRetry={approved.reload} />;
 
   return (
     <div className="page">
