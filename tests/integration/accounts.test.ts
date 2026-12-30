@@ -123,6 +123,17 @@ run("accounts", () => {
       expect(await (await database()).user.count({ where: { email: { in: [approved, outsider] } } })).toBe(0);
     });
 
+    it("makes one account when the same person signs up several times at once", async () => {
+      const email = newEmail();
+      approve(email);
+      const replies = await Promise.all(
+        Array.from({ length: 5 }, () => auth("sign-up/email", { body: { email, password: randomPassword(), name: "", inviteCode: INVITE } }))
+      );
+      expect(replies.map((r) => r.status).sort()).toEqual([200, 400, 400, 400, 400]);
+      for (const reply of replies) if (reply.status === 400) expect((await reply.json()).code).toBe("SIGN_UP_REFUSED");
+      expect(await (await database()).user.count({ where: { email } })).toBe(1);
+    });
+
     it("stops guessing of the code, from however many addresses", async () => {
       const email = newEmail();
       approve(email);
@@ -181,6 +192,44 @@ run("accounts", () => {
       expect((await (await database()).user.findUnique({ where: { email: approved } }))?.emailVerified).toBe(true);
     });
 
+    it("answers a burst of requests the same for an approved address and any other", async () => {
+      await withEmail();
+      const [approved, outsider] = [newEmail(), newEmail()];
+      approve(approved);
+      const burst = (email: string) =>
+        Promise.all(
+          Array.from({ length: 8 }, async () => {
+            const response = await auth("request-password-reset", { body: { email } });
+            return [response.status, await response.json()];
+          })
+        );
+      const replies = [...(await burst(approved)), ...(await burst(outsider))];
+      for (const reply of replies) expect(reply).toEqual(replies[replies.length - 1]);
+      expect(replies[0][0]).toBe(200);
+      expect(await (await database()).user.count({ where: { email: approved } })).toBe(1);
+    });
+
+    it("sends one person at most 5 links an hour, however many addresses ask, and doesn't say so", async () => {
+      await withEmail();
+      const [target, other] = [newEmail(), newEmail()];
+      approve(target, other);
+      const replies = [];
+      for (let i = 0; i < 9; i++) {
+        const response = await auth("request-password-reset", { body: { email: i % 2 ? target : target.toUpperCase() } });
+        replies.push([response.status, await response.json()]);
+      }
+      for (const reply of replies) expect(reply).toEqual(replies[0]);
+      expect(replies[0][0]).toBe(200);
+      // Someone else still gets theirs, which also shows that everything before it has been sent.
+      await auth("request-password-reset", { body: { email: other } });
+      await vi.waitFor(() => expect(sent.filter((m) => m.to[0] === other)).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(sent.filter((m) => m.to[0] === target)).toHaveLength(5);
+      // The first link still works after the limit is reached.
+      const reset = await auth("reset-password", { body: { newPassword: randomPassword(), token: tokenIn(sent[0].text) } });
+      expect(reset.status).toBe(200);
+    });
+
     it("signs every device out when the password is reset", async () => {
       const email = newEmail();
       approve(email);
@@ -225,6 +274,34 @@ run("accounts", () => {
       for (let i = 0; i < 20; i++) expect((await auth("sign-in/email", { body: { email, password: `wrong-${i}-guess` } })).status).toBe(401);
       expect((await auth("sign-in/email", { body: { email, password } })).status).toBe(429);
       expect((await auth("sign-in/email", { body: { email: other, password: otherPassword } })).status).toBe(200);
+    });
+
+    it("lets a device that has signed in before past that pause, with only a few tries of its own", async () => {
+      const [email, other] = [newEmail(), newEmail()];
+      approve(email, other);
+      const { password, cookie: mine } = await join(email);
+      const { cookie: theirs } = await join(other);
+      await auth("sign-out", { cookie: mine });
+      const wrong = (cookie?: string) => auth("sign-in/email", { cookie, body: { email, password: randomPassword() } });
+      const right = (cookie?: string) => auth("sign-in/email", { cookie, body: { email, password } });
+      for (let i = 0; i < 20; i++) expect((await wrong()).status).toBe(401);
+      expect((await right()).status).toBe(429);
+
+      // Having signed in as someone else, or making up a cookie, is no help.
+      expect((await right(theirs)).status).toBe(429);
+      const forged = mine.replace(/(\.device=.{4})./, (_, start) => `${start}!`);
+      expect(forged).not.toBe(mine);
+      expect((await right(forged)).status).toBe(429);
+
+      const back = await right(mine);
+      expect(back.status).toBe(200);
+      expect(await whoAmI(cookiesOf(back))).toBeTruthy();
+      // That was the owner's own allowance: everyone else is still paused.
+      expect((await right()).status).toBe(429);
+
+      const device = cookiesOf(back);
+      for (let i = 0; i < 10; i++) expect((await wrong(device)).status).toBe(401);
+      expect((await right(device)).status).toBe(429);
     });
 
     it("limits tries from one address across accounts", async () => {
@@ -284,6 +361,21 @@ run("accounts", () => {
       expect(session).toMatch(/SameSite=Lax/i);
       expect(session).toMatch(/Path=\//i);
     });
+  });
+
+  it("answers 400, not 500, to characters the database can't hold", async () => {
+    await withEmail();
+    const [email, bad] = [newEmail(), "a\u0000b"];
+    approve(email, `${bad}@example.com`);
+    for (const [path, body] of Object.entries({
+      "sign-in/email": { email: `${bad}@example.com`, password: randomPassword() },
+      "sign-up/email": { email, password: randomPassword(), name: bad, inviteCode: INVITE },
+      "request-password-reset": { email: `${bad}@example.com` },
+      "reset-password": { newPassword: randomPassword(), token: bad }
+    })) {
+      expect([path, (await auth(path, { body })).status]).toEqual([path, 400]);
+    }
+    expect((await auth("callback/google?state=a%00b&code=x", { method: "GET" })).status).toBe(400);
   });
 
   it("refuses sign-in requests from other sites, and parts of the library the app doesn't use", async () => {

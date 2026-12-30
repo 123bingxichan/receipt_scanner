@@ -31,6 +31,7 @@ async function handle(request: NextRequest): Promise<Response> {
   const path = new URL(request.url).pathname.replace(/^\/api\/auth\//, "");
   const known = request.method === "GET" ? GET_PATHS : POST_PATHS;
   if (!known.has(path)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (/%00/.test(request.url)) return NextResponse.json({ error: "Not a valid address" }, { status: 400 });
   if (isForged(request)) return NextResponse.json({ error: "This request came from another site." }, { status: 403 });
   if (Number(request.headers.get("content-length") ?? 0) > 20_000) return NextResponse.json({ error: "Too large" }, { status: 413 });
   try {
@@ -38,7 +39,9 @@ async function handle(request: NextRequest): Promise<Response> {
       getAuth().handler(request),
       SLOW_PATHS.has(path) ? new Promise((resolve) => setTimeout(resolve, SLOW_MS)) : null
     ]);
-    const reply = new Response(response.body, response);
+    // A refused sign-up is a 400 whatever the reason. lib/auth/server.ts can replace the library's message, not its status.
+    const status = path === "sign-up/email" && response.status === 422 ? 400 : response.status;
+    const reply = new Response(response.body, { status, headers: response.headers });
     reply.headers.set("Cache-Control", "private, no-store");
     return reply;
   } catch (error) {

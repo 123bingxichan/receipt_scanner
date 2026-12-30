@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -20,12 +20,17 @@ import { passwordLinkEmail, sendEmail } from "@/lib/auth/email";
 import { clearLimit, consume, isOver } from "@/lib/auth/limits";
 import { prisma } from "@/lib/db/client";
 import { getStorage } from "@/lib/storage";
+import { isStorable } from "@/lib/storable";
 
 const DAY = 86_400;
 const HOUR = 3_600;
 
 /** Failed sign-ins allowed per account, from anywhere, before a pause. Limits per address are in `rateLimit`. */
 const SIGN_IN_FAILURES = { max: 20, window: 900 };
+/** The same for one device that has signed in to the account before, counted apart from everyone else. */
+const DEVICE_FAILURES = { max: 10, window: 900 };
+/** Password links sent to one person, whoever asks for them. */
+const LINKS_SENT = { max: 5, window: HOUR };
 /** Wrong invite codes allowed, from everyone together, before a pause. */
 const WRONG_CODES = { max: 30, window: HOUR };
 
@@ -33,6 +38,22 @@ const sameText = (a: string, b: string) => {
   const digest = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(digest(a), digest(b));
 };
+
+/**
+ * A mark left on a device by signing in, so that strangers guessing a person's password can't keep the
+ * person out too. It is no way in: it only gives the device its own, smaller number of tries. It names one
+ * account in a form only this server can make, so another account's mark or an invented one is worth nothing.
+ */
+const deviceMark = (email: string, id = randomBytes(12).toString("base64url")) =>
+  `${id}~${createHmac("sha256", authSecret()).update(`device|${id}|${email}`).digest("base64url")}`;
+
+/** Which counter a sign-in try goes on: this device's own, or the one everyone shares. */
+function failuresOf(email: string, mark: string | null | undefined) {
+  const id = mark?.split("~")[0];
+  return id && sameText(mark!, deviceMark(email, id))
+    ? { key: `signin-failures-device:${email}|${id}`, ...DEVICE_FAILURES }
+    : { key: `signin-failures:${email}`, ...SIGN_IN_FAILURES };
+}
 
 /** One answer for every refused sign-up, so it doesn't tell which addresses are approved or registered. */
 const signUpRefused = () =>
@@ -118,6 +139,8 @@ function createAuth() {
         ? {
             sendResetPassword: async ({ user, token }: { user: { id: string; email: string }; token: string }, request?: Request) => {
               if (!isApproved(user.email)) return;
+              // Here, after the answer has gone out, so that nothing about the answer tells it was reached.
+              if (!(await consume(`password-links:${normalizeEmail(user.email)}`, LINKS_SENT.max, LINKS_SENT.window)).allowed) return;
               const site = appUrl(request ? new URL(request.url).origin : undefined);
               const isNew = !(await prisma.account.findFirst({ where: { userId: user.id }, select: { id: true } }));
               // After "#", so the token never reaches server logs.
@@ -147,8 +170,13 @@ function createAuth() {
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (Object.values(ctx.body ?? {}).some((value) => typeof value === "string" && !isStorable(value))) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_TEXT", message: "That has a character in it that can't be used." });
+        }
+
         if (ctx.path === "/sign-in/email") {
-          const over = await isOver(`signin-failures:${normalizeEmail(String(ctx.body?.email ?? ""))}`, SIGN_IN_FAILURES.max);
+          const failures = failuresOf(normalizeEmail(String(ctx.body?.email ?? "")), ctx.getCookie(ctx.context.createAuthCookie("device").name));
+          const over = await isOver(failures.key, failures.max);
           if (!over.allowed) throw tooMany(over.retryAfter);
         }
 
@@ -173,7 +201,8 @@ function createAuth() {
         if (ctx.path === "/request-password-reset" && signUpMode() === "email") {
           const email = normalizeEmail(String(ctx.body?.email ?? ""));
           if (isApproved(email)) {
-            await prisma.user.upsert({ where: { email }, update: {}, create: { email, name: "" } });
+            // One statement, so that requests arriving together don't trip over each other.
+            await prisma.user.createMany({ data: { email, name: "" }, skipDuplicates: true });
           }
         }
 
@@ -182,10 +211,19 @@ function createAuth() {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/sign-in/email") return;
-        const key = `signin-failures:${normalizeEmail(String(ctx.body?.email ?? ""))}`;
-        if (ctx.context.newSession) await clearLimit(key);
-        else await consume(key, SIGN_IN_FAILURES.max, SIGN_IN_FAILURES.window);
+        if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-up/email") return;
+        const email = normalizeEmail(String(ctx.body?.email ?? ""));
+        const device = ctx.context.createAuthCookie("device", { maxAge: 365 * DAY });
+        if (ctx.context.newSession) ctx.setCookie(device.name, deviceMark(email), device.attributes);
+
+        if (ctx.path === "/sign-in/email") {
+          const failures = failuresOf(email, ctx.getCookie(device.name));
+          if (ctx.context.newSession) await clearLimit(failures.key);
+          else await consume(failures.key, failures.max, failures.window);
+        } else if ((ctx.context.returned as { statusCode?: number } | undefined)?.statusCode === 422) {
+          // Two sign-ups for one address at once: the library's own answer would say that it's taken.
+          throw signUpRefused();
+        }
       })
     },
     databaseHooks: {
