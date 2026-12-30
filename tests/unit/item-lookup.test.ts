@@ -216,6 +216,7 @@ describe("enrichReceipt", () => {
       description: "TALAVERA OAXACA",
       productName: "Talavera Oaxaca cheese",
       shortName: "Oaxaca cheese",
+      lookupCategory: "dairy",
       quantityText: "8 oz",
       quantityGrams: 227,
       category: "dairy"

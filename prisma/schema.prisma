@@ -62,6 +62,9 @@ model LineItem {
   quantityGrams Int?
   category      String   @default("other")
   necessity     String   @default("unknown")
+  /// What the scan read and which category it showed (lib/learning/guess.ts), kept as it was while the item
+  /// is edited: comparing it with the approved item shows what the user corrected. Null for items added by hand.
+  scanGuess     Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

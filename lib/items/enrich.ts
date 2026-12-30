@@ -34,6 +34,7 @@ export async function enrichReceipt(receipt: ExtractedReceipt): Promise<Extracte
         quantityText: size ?? guess ?? item.quantityText,
         quantityGrams: item.quantityGrams ?? (size ? sizeToGrams(size) : null) ?? found.grams ?? null,
         category,
+        lookupCategory: found.source === "gemini" ? found.category : null,
         necessity: category === item.category ? item.necessity : inferNecessity(found.productName)
       };
     })

@@ -12,7 +12,7 @@ export function validateUpload(file: { type: string; size: number }): string | n
   return null;
 }
 
-const category = z.enum([
+export const categorySchema = z.enum([
   "produce",
   "pantry",
   "junk_food",
@@ -25,13 +25,15 @@ const category = z.enum([
 const necessity = z.enum(["necessary", "non_necessary", "unknown"]);
 
 export const itemSchema = z.object({
+  /** The item's id as last returned; left out or unknown for an item added by hand. */
+  id: z.string().max(64).optional(),
   name: z.string().trim().min(1).max(300),
   productName: z.string().trim().max(200).optional(),
   shortName: z.string().trim().max(80).optional(),
   quantityText: z.string().max(100).default(""),
   quantityGrams: z.number().int().nonnegative().optional(),
   lineTotalCents: z.number().int().min(0).max(100_000_000),
-  category,
+  category: categorySchema,
   necessity
 });
 

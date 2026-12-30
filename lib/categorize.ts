@@ -129,7 +129,8 @@ function singular(word: string): string {
   return w.length > 4 && w.endsWith("ie") ? `${w.slice(0, -2)}y` : w;
 }
 
-function words(text: string): string[] {
+/** Lowercase words in the singular, without numbers and punctuation. */
+export function words(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/&/g, " and ")
@@ -211,7 +212,12 @@ function classify(name: string): Match | null {
 }
 
 export function inferCategory(name: string): ItemCategory {
-  return classify(name)?.category ?? "other";
+  return matchCategory(name) ?? "other";
+}
+
+/** Like inferCategory, but null when no rule matched, which "other" can't tell apart from a bag fee. */
+export function matchCategory(name: string): ItemCategory | null {
+  return classify(name)?.category ?? null;
 }
 
 export function inferNecessity(name: string): NecessityLevel {
