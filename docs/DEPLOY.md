@@ -20,8 +20,8 @@ npm install
 npm run cloud:settings
 ```
 
-- `git stash` sets your own unfinished edits aside, so that they don't get in the way. `git stash pop` brings them back
-  later.
+- `git stash` sets your own unfinished edits aside, so that they don't get in the way. They are kept until you want them:
+  `git stash pop` brings them back. If it mentions a conflict, nothing is lost; ask Claude to sort it out.
 - `npm install` prints some warnings, and may mention "critical" problems. They are about tools for testing the app, not
   the app itself. Don't run `npm audit fix`.
 
