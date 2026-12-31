@@ -1,5 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/db/user", () => ({ getCurrentUserId: vi.fn(async () => "u1") }));
+
 import { apiError, withApiErrors } from "@/lib/api";
 
 beforeEach(() => {

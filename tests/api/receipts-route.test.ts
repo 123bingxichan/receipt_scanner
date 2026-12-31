@@ -15,6 +15,7 @@ vi.mock("@/lib/db/receipts", () => {
   return {
     ReceiptLockedError,
     listReceipts: vi.fn(),
+    listReviewedItems: vi.fn(async () => []),
     getReceipt: vi.fn(),
     createReceipt: vi.fn(),
     updateReceipt: vi.fn(),
@@ -36,6 +37,7 @@ import {
 } from "@/lib/db/receipts";
 import { getCurrentUserId } from "@/lib/db/user";
 import { getStorage } from "@/lib/storage";
+import { pngFile as png } from "../helpers/photo";
 
 let uploadDir: string;
 const saved = {
@@ -64,8 +66,6 @@ afterEach(async () => {
     else process.env[name] = value;
   }
 });
-
-const png = () => new File([new Uint8Array([137, 80, 78, 71])], "r.png", { type: "image/png" });
 
 function upload(file?: File) {
   const form = new FormData();
@@ -121,7 +121,7 @@ describe("POST /api/receipts", () => {
   it("400s for unsupported file types", async () => {
     const res = await POST(upload(new File(["%PDF"], "r.pdf", { type: "application/pdf" })));
     expect(res.status).toBe(400);
-    expect(getCurrentUserId).not.toHaveBeenCalled();
+    expect(createReceipt).not.toHaveBeenCalled();
   });
 
   it("saves the image and a NEEDS_REVIEW receipt for a valid upload", async () => {
@@ -147,7 +147,7 @@ describe("POST /api/receipts", () => {
 
     expect(createReceipt).toHaveBeenCalledWith(
       "u1",
-      expect.objectContaining({ originalName: "r.png", mimeType: "image/png", sizeBytes: 4 })
+      expect.objectContaining({ originalName: "r.png", mimeType: "image/jpeg" })
     );
     expect(await readdir(path.join(uploadDir, "u1"))).toHaveLength(1);
   });

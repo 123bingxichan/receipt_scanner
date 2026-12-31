@@ -3,13 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { imageTypeOf } from "@/lib/receipts/upload";
+import { pngFile } from "../helpers/photo";
 
 // Runs only when a real Postgres is available: RUN_DB_TESTS=1 npm test
 // Drives the real route handlers end to end (mock OCR, temp-dir storage, real database).
 const run = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 
 const email = `flow-${Date.now()}@t.dev`;
-const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 let dir: string;
 const saved = {
   email: process.env.DEFAULT_USER_EMAIL,
@@ -57,7 +58,7 @@ run("upload flow through the API routes", () => {
 
     // upload
     const form = new FormData();
-    form.append("file", new File([bytes], "receipt.png", { type: "image/png" }));
+    form.append("file", pngFile("receipt.png"));
     const created = await collection.POST(
       new NextRequest("http://localhost/api/receipts", { method: "POST", body: form })
     );
@@ -107,11 +108,11 @@ run("upload flow through the API routes", () => {
     );
     expect(locked.status).toBe(409);
 
-    // the original image is served back unchanged
+    // the photo is served back, redrawn as a JPEG
     const img = await image.GET(json(`/api/receipts/${id}/image`, "GET"), ctx(id));
     expect(img.status).toBe(200);
-    expect(img.headers.get("content-type")).toBe("image/png");
-    expect(new Uint8Array(await img.arrayBuffer())).toEqual(bytes);
+    expect(img.headers.get("content-type")).toBe("image/jpeg");
+    expect(imageTypeOf(Buffer.from(await img.arrayBuffer()))).toBe("image/jpeg");
 
     // delete
     expect((await single.DELETE(json(`/api/receipts/${id}`, "DELETE"), ctx(id))).status).toBe(204);

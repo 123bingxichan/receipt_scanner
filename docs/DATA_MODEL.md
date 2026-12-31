@@ -21,7 +21,7 @@ Important fields:
 
 ## LineItem
 
-Represents individual products or services extracted from a receipt.
+Represents individual products or services extracted from a receipt. `scanGuess` keeps what the scan read and which category it showed, so that a changed category can be recognized as a correction and learned from (`lib/learning/`).
 
 ## Expense
 

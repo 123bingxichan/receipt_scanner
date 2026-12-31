@@ -11,8 +11,8 @@ build/
 
 # env
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # database
 *.db
@@ -38,5 +38,6 @@ Thumbs.db
 .uploads/
 tsconfig.tsbuildinfo
 
-# real receipt photos (sensitive; keep out of the repo)
-receipts/
+# real receipt photos and the text read from them (sensitive; keep out of the repo)
+/receipts/
+/tests/fixtures/receipts/

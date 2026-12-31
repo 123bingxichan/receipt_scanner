@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Offline · Receipt Scan</title>
+    <style>
+      @font-face { font-family: "Red Hat Display"; src: url("/fonts/red-hat-display.woff2") format("woff2"); font-weight: 300 900; }
+      @font-face { font-family: "Red Hat Text"; src: url("/fonts/red-hat-text.woff2") format("woff2"); font-weight: 300 700; }
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 10px;
+        padding: 24px;
+        box-sizing: border-box;
+        text-align: center;
+        font: 16px/1.4 "Red Hat Text", "Helvetica Neue", Arial, sans-serif;
+        background: #e9ecee;
+        color: #12171a;
+      }
+      h1 { margin: 0; font: 800 26px/1.15 "Red Hat Display", sans-serif; word-spacing: 0.08em; }
+      p { margin: 0; max-width: 30ch; color: #505b62; }
+      a { margin-top: 12px; padding: 14px 22px; border-radius: 9px; background: #12171a; color: #ffffff; text-decoration: none; font-weight: 700; }
+      .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font: 700 18px/1 "Red Hat Display", sans-serif; }
+      .brand span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; background: #ffd21f; color: #12171a; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0a0c0d; color: #f3f5f6; }
+        p { color: #a8b2b8; }
+        a { background: #f3f5f6; color: #12171a; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg></span>
+      Receipt Scan
+    </div>
+    <h1>You're offline</h1>
+    <p>Your receipts are safe online. Reconnect to scan or look at them.</p>
+    <!-- An empty address means this same page, which is the one that couldn't load. -->
+    <a href="">Try again</a>
+  </body>
+</html>

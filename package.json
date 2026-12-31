@@ -3,9 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "description": "Receipt scanner and personal finance tracker.",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.mjs",
+    "postinstall": "prisma generate",
     "build": "next build",
+    "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -15,15 +20,22 @@
     "format:check": "prettier --check .",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "cloud:settings": "vite-node --config vitest.config.ts scripts/cloud-settings.ts",
+    "cloud:copy": "vite-node --config vitest.config.ts scripts/copy-to-cloud.ts",
+    "account": "vite-node --config vitest.config.ts scripts/account.ts"
   },
   "dependencies": {
+    "@fontsource-variable/red-hat-display": "^6.0.0",
+    "@fontsource-variable/red-hat-text": "^6.0.0",
     "@prisma/client": "^5.22.0",
-    "next": "^15.0.0",
+    "better-auth": "^1.7.32",
+    "libheif-js": "^1.23.7",
+    "next": "^15.5.31",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sharp": "^0.34.5",
-    "zod": "^3.24.0"
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
@@ -31,10 +43,16 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^15.0.0",
+    "eslint-config-next": "^15.5.31",
     "prettier": "^3.4.0",
     "prisma": "^5.22.0",
     "typescript": "^5.7.0",
+    "vite-node": "^2.1.9",
     "vitest": "^2.1.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.23",
+    "sharp": "$sharp",
+    "vite": "^5.4.21"
   }
 }

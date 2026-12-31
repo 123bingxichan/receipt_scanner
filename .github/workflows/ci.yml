@@ -56,3 +56,14 @@ jobs:
 
       - name: Test
         run: npm test
+
+      # The live site has few database connections. With only one, code that needs a second while holding the first
+      # (such as using the global client inside a transaction) fails every time, instead of only when it's busy.
+      - name: Test with a single database connection
+        run: npx vitest run tests/integration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/receipt_scan_test?connection_limit=1
+
+      # On Linux, like Vercel, which is where the photo library and database engine differ from a laptop.
+      - name: Build
+        run: npm run build

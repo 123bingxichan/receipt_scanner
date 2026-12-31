@@ -1,11 +1,19 @@
 import { z } from "zod";
+import { askGemini, geminiConfigured, geminiSearchOn, jsonArrayIn } from "@/lib/gemini";
+import { shortNameFor } from "@/lib/items/short-name";
 import type { ItemCategory } from "@/lib/types";
 
 /** What a receipt line really is: "TALAVERA OAXACA" -> Oaxaca cheese, 8 oz, dairy. */
 export interface ItemIdentity {
   productName: string;
+  /** Its everyday name, 1 to 3 words ("Chicken thigh"). */
+  shortName: string | null;
   /** Package size as sold ("8 oz", "1 gal"), or null for loose or weighed goods. */
   size: string | null;
+  /** A rough guess at how much was bought, in whatever unit fits ("~20 small tortillas"). Gemini only. */
+  guess?: string | null;
+  /** Estimated total weight bought, in grams, for costing recipes. Gemini only. */
+  grams?: number | null;
   category: ItemCategory | null;
   source: "gemini" | "openfoodfacts";
 }
@@ -18,53 +26,79 @@ export interface ItemToIdentify {
 
 const CATEGORIES = ["produce", "pantry", "junk_food", "household", "protein", "dairy", "beverage", "other"] as const;
 
+export interface LookupResult {
+  /** One per item, in order; null where it couldn't be identified. */
+  found: Array<ItemIdentity | null>;
+  /** Gemini is set up but didn't answer, so names, amounts and categories are poorer than usual. */
+  unavailable: boolean;
+}
+
+/** The whole lookup, so that a scan, reading the photo included, fits in a serverless function's time limit. */
+const LOOKUP_BUDGET_MS = 25_000;
+const GEMINI_BUDGET_MS = 20_000;
+
 /**
- * Look up what each receipt line is. Tries Gemini with Google Search (one call for the whole receipt)
+ * Look up what each receipt line is. Tries Gemini (one call for the whole receipt; Google Search too if GEMINI_SEARCH=on)
  * when GEMINI_API_KEY is set, then Open Food Facts for anything still unknown. Never throws: an item
  * that can't be identified comes back as null and keeps its keyword-based category.
  */
-export async function identifyItems(items: ItemToIdentify[], store: string | null): Promise<Array<ItemIdentity | null>> {
-  const mode = process.env.ITEM_LOOKUP ?? "auto";
-  if (mode === "off" || !items.length) return items.map(() => null);
+export async function identifyItems(items: ItemToIdentify[], store: string | null): Promise<LookupResult> {
+  const deadline = Date.now() + LOOKUP_BUDGET_MS;
+  let found: Array<ItemIdentity | null> = items.map(() => null);
+  let unavailable = false;
+  if (process.env.ITEM_LOOKUP === "off" || !items.length) return { found, unavailable };
 
-  const found: Array<ItemIdentity | null> = items.map(() => null);
-  if (process.env.GEMINI_API_KEY) {
+  if (geminiConfigured()) {
     try {
-      (await askGemini(items, store)).forEach((identity, i) => (found[i] = identity));
+      const reply = await askGemini(geminiPrompt(items, store, geminiSearchOn()), { budgetMs: GEMINI_BUDGET_MS });
+      if (!geminiRows(reply).length) throw new Error("the reply was not a list of items");
+      found = parseGeminiAnswer(reply, items.length);
     } catch (error) {
+      unavailable = true;
       console.warn("Item lookup with Gemini failed:", error instanceof Error ? error.message : error);
     }
   }
 
   const missing = items.map((_, i) => i).filter((i) => !found[i]);
   await forEachLimited(missing, 3, async (i) => {
-    found[i] = await searchOpenFoodFacts(items[i].description).catch(() => null);
+    const left = deadline - Date.now();
+    if (left > 0) found[i] = await searchOpenFoodFacts(items[i].description, Math.min(left, 8_000)).catch(() => null);
   });
-  return found;
+  return { found, unavailable };
 }
 
 // ---------- Gemini ----------
 
-const geminiAnswer = z.array(
-  z.object({
-    i: z.number().int(),
-    product: z.string().nullable(),
-    size: z.string().nullable().optional(),
-    category: z.string().nullable().optional()
-  })
-);
+const geminiRow = z.object({
+  i: z.number().int(),
+  product: z.string().nullable(),
+  short: z.string().nullable().optional(),
+  size: z.string().nullable().optional(),
+  guess: z.string().nullable().optional(),
+  grams: z.number().nullable().optional(),
+  category: z.string().nullable().optional()
+});
 
-function geminiPrompt(items: ItemToIdentify[], store: string | null): string {
+/** The usable rows in the model's reply, ignoring any prose or code fences around them. */
+function geminiRows(text: string) {
+  return (jsonArrayIn(text) ?? []).flatMap((raw) => geminiRow.safeParse(raw).data ?? []);
+}
+
+function geminiPrompt(items: ItemToIdentify[], store: string | null, search: boolean): string {
   const lines = items.map(
     (item, i) =>
       `${i}. ${item.description} | $${(item.totalCents / 100).toFixed(2)}${item.quantityText ? ` | ${item.quantityText}` : ""}`
   );
   return `These lines are from a grocery receipt${store ? ` from ${store}` : ""}. Store receipts shorten and abbreviate product names and often start with a brand or store code.
 
-For each line, work out what product was bought. Search the web for brand names or abbreviations you don't recognize; for example, "TALAVERA OAXACA" is an 8 oz ball of Talavera brand Oaxaca cheese.
+For each line, work out what product was bought${search ? ". Search the web for brand names or abbreviations you don't recognize" : ""}; for example, "TALAVERA OAXACA" is an 8 oz ball of Talavera brand Oaxaca cheese.
 
 Reply with only a JSON array, one object per line, in the same order:
-[{"i": <line number>, "product": <plain name of what it is, such as "Oaxaca cheese", or null if you can't tell>, "size": <package size as sold, such as "8 oz", "1 gal" or "12 ct", or null for loose or weighed goods or if unknown>, "category": <one of ${CATEGORIES.join(", ")}>}]
+[{"i": <line number>, "product": <full name of what it is with abbreviations spelled out, such as "Oaxaca cheese" or "Natural bone-in chicken thighs", or null if you can't tell>, "short": <its everyday name, see below>, "size": <package size as sold, such as "8 oz", "1 gal" or "12 ct", or null for loose or weighed goods or unless you are sure of the exact size>, "guess": <your best guess at how much was bought, judging by the product and its price at a San Francisco Bay Area grocery store, in whatever unit fits: a count, weight or volume; null for fees and deposits>, "grams": <your best estimate of the total weight bought in grams, as a number; null for fees, deposits and non-food>, "category": <one of ${CATEGORIES.join(", ")}>}]
+
+"short" is what a person would call it out loud or on a shopping list, in 1 to 3 words: "Chicken thigh" for "Natural bone-in chicken thighs", "Root beer" for "A&W root beer", "Protein bar" for "Quest chocolate chip protein bar". It says what the thing is, not which kind: leave out the brand, cut, size, packaging, flavor, color, variety and words like organic or natural ("Onion" for yellow onions, "Apple" for Gala apples, "Mushrooms" for white mushrooms). Keep such a word only when the plain name would mean a different food ("Ground beef", "Green onion", "Sweet potato", "Almond milk"). Never name a product after its flavor or brand alone: chicken-flavored crackers are "Crackers", not "Chicken". Keep the brand only when people use it as the name, with the variant they would ask for: "Doritos", "Oreos", "Diet Coke", "Sprite Zero". Write it in sentence case. Use the singular for what is bought by the piece (Apple, Onion, Chicken thigh, Protein bar) and the plural for what comes as many in a pack (Eggs, Black beans, Corn tortillas, Blueberries).
+
+For "guess", a rough answer is fine and expected: a $1.99 pack of corn tortillas could be "about 20 small tortillas" or "about 10 medium tortillas"; a $3.49 bunch of cilantro "1 bunch"; a $5.99 Oaxaca cheese "8 oz ball".
 
 Use "other" for fees, deposits (CRV, bottle deposit) and ready-made meals. Use "junk_food" for chips, candy, cookies, snack bars and sweet snacks; sodas are "beverage".
 
@@ -72,45 +106,18 @@ Lines (text | price | weight if printed):
 ${lines.join("\n")}`;
 }
 
-async function askGemini(items: ItemToIdentify[], store: string | null): Promise<Array<ItemIdentity | null>> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: geminiPrompt(items, store) }] }],
-      ...(process.env.GEMINI_SEARCH === "off" ? {} : { tools: [{ google_search: {} }] })
-    }),
-    signal: AbortSignal.timeout(60_000)
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(`Gemini returned ${response.status}: ${payload?.error?.message ?? "no details"}`);
-  }
-  const text: string = (payload?.candidates?.[0]?.content?.parts ?? [])
-    .map((part: { text?: string }) => part.text ?? "")
-    .join("");
-  return parseGeminiAnswer(text, items.length);
-}
-
-/** Read the JSON array out of the model's reply, ignoring any prose or code fences around it. */
+/** What the model's reply says about each of `count` items. */
 export function parseGeminiAnswer(text: string, count: number): Array<ItemIdentity | null> {
-  const start = text.indexOf("[");
-  const end = text.lastIndexOf("]");
   const result: Array<ItemIdentity | null> = Array.from({ length: count }, () => null);
-  if (start < 0 || end <= start) return result;
-  let parsed: z.infer<typeof geminiAnswer>;
-  try {
-    parsed = geminiAnswer.parse(JSON.parse(text.slice(start, end + 1)));
-  } catch {
-    return result;
-  }
-  for (const row of parsed) {
+  for (const row of geminiRows(text)) {
     const product = row.product?.trim();
     if (row.i < 0 || row.i >= count || !product) continue;
     result[row.i] = {
       productName: product.slice(0, 200),
+      shortName: shortNameFor(product, row.short),
       size: cleanSize(row.size),
+      guess: cleanGuess(row.guess),
+      grams: row.grams && row.grams > 0 && row.grams < 100_000 ? Math.round(row.grams) : null,
       category: asCategory(row.category),
       source: "gemini"
     };
@@ -141,7 +148,7 @@ const stem = (w: string) => (w.length > 3 ? w.replace(/(?:es|s)$/, "") : w);
  * Search Open Food Facts, accepting a product only when its name says no more and no less than the
  * receipt does (brand and words in parentheses aside). "FAIRLIFE MILK" must not become chocolate milk.
  */
-export async function searchOpenFoodFacts(description: string): Promise<ItemIdentity | null> {
+export async function searchOpenFoodFacts(description: string, timeoutMs = 8_000): Promise<ItemIdentity | null> {
   const all = wordsOf(description);
   const receiptWords = all.filter((w) => !NOISE.has(w));
   if (!receiptWords.length) return null;
@@ -156,7 +163,7 @@ export async function searchOpenFoodFacts(description: string): Promise<ItemIden
   url.searchParams.set("fields", "product_name,brands,quantity,categories_tags");
   const response = await fetch(url, {
     headers: { "User-Agent": "receipt-scan/0.1 (self-hosted receipt tracker)" },
-    signal: AbortSignal.timeout(8_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   if (!response.ok) return null;
   const hits = z.object({ hits: z.array(z.unknown()) }).parse(await response.json()).hits;
@@ -184,6 +191,7 @@ export async function searchOpenFoodFacts(description: string): Promise<ItemIden
     const productName = brandOnly && brand ? `${brand[0].toUpperCase()}${brand.slice(1)} ${name}` : name;
     return {
       productName: productName.slice(0, 200),
+      shortName: shortNameFor(productName),
       size: cleanSize(hit.data.quantity),
       category: categoryFromTags(hit.data.categories_tags ?? []),
       source: "openfoodfacts"
@@ -215,6 +223,12 @@ function categoryFromTags(tags: string[]): ItemCategory | null {
 function asCategory(value: string | null | undefined): ItemCategory | null {
   const v = value?.trim().toLowerCase();
   return (CATEGORIES as readonly string[]).includes(v ?? "") ? (v as ItemCategory) : null;
+}
+
+/** "about 20 small tortillas" -> "20 small tortillas"; the UI marks it as a guess. */
+function cleanGuess(value: string | null | undefined): string | null {
+  const v = value?.trim().replace(/^(?:~|about|approx(?:imately|\.)?|roughly|around)\s*/i, "");
+  return v && v.length <= 60 ? v : null;
 }
 
 /** A package size with a unit ("8 oz", "24 x 355ml", "12 ct"); not "1 serving" or a bare "5". */

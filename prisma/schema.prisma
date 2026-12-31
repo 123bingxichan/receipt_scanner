@@ -8,13 +8,79 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  email     String    @unique
-  name      String?
-  receipts  Receipt[]
-  expenses  Expense[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id            String      @id @default(cuid())
+  email         String      @unique
+  /// Set once the person has opened a link sent to this address (or signed in with Google).
+  emailVerified Boolean     @default(false)
+  name          String?
+  image         String?
+  receipts      Receipt[]
+  expenses      Expense[]
+  recipes       Recipe[]
+  pantryUses    PantryUse[]
+  sessions      Session[]
+  accounts      Account[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+/// A signed-in device. Managed by Better Auth (lib/auth/server.ts), like Account and Verification.
+model Session {
+  id        String   @id
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// A way to sign in: "credential" holds the password's hash, "google" a linked Google account.
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+/// Short-lived secrets: emailed links and Google sign-in handshakes.
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+/// Counts attempts and scans in fixed windows (lib/auth/limits.ts). In the database so that every
+/// server instance shares one count. Keys are hashed: no emails or IP addresses in here.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }
 
 model Receipt {
@@ -51,6 +117,8 @@ model LineItem {
   description   String
   /// What the item really is, as looked up from its receipt text ("Oaxaca cheese" for "TALAVERA OAXACA").
   productName   String?
+  /// The everyday name shown first ("Chicken thigh" for "Natural bone-in chicken thighs").
+  shortName     String?
   quantity      Float?
   unitCents     Int?
   totalCents    Int?
@@ -58,6 +126,9 @@ model LineItem {
   quantityGrams Int?
   category      String   @default("other")
   necessity     String   @default("unknown")
+  /// What the scan read and which category it showed (lib/learning/guess.ts), kept as it was while the item
+  /// is edited: comparing it with the approved item shows what the user corrected. Null for items added by hand.
+  scanGuess     Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -91,6 +162,46 @@ model Category {
   expenses  Expense[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+/// A recipe the user costs out against what they've bought.
+model Recipe {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  servings        Int         @default(1)
+  /// The ingredient list as entered: one ingredient per line, recipe style or CSV.
+  ingredientsText String
+  sourceUrl       String?
+  /// The last cost estimate (lib/recipes/estimate.ts RecipeEstimate), refreshed on demand.
+  estimate        Json?
+  estimatedAt     DateTime?
+  uses            PantryUse[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+/// Something taken out of the pantry: what a cooked recipe used, or an item marked used up.
+model PantryUse {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The pantry item: its product name (or receipt text), lowercased (lib/pantry/estimate.ts productKey).
+  productKey String
+  /// Grams used; null means the item was marked used up.
+  grams      Float?
+  /// The recipe that was cooked, when this use came from cooking it.
+  recipeId   String?
+  recipe     Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  /// Local clock time, stored as UTC like receipt times. Every use from one cooking shares it.
+  usedAt     DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([userId, usedAt])
+  @@index([recipeId, usedAt])
 }
 
 enum ReceiptStatus {

@@ -4,6 +4,7 @@ export interface DbLineItem {
   id: string;
   description: string;
   productName?: string | null;
+  shortName?: string | null;
   totalCents: number | null;
   quantityText: string | null;
   quantityGrams: number | null;
@@ -27,6 +28,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
     id: li.id,
     name: li.description,
     productName: li.productName ?? undefined,
+    shortName: li.shortName ?? undefined,
     quantityText: li.quantityText ?? "",
     quantityGrams: li.quantityGrams ?? undefined,
     lineTotalCents: li.totalCents ?? 0,
@@ -37,6 +39,7 @@ export function toReceiptRecord(row: DbReceipt): ReceiptRecord {
     id: row.id,
     merchant: row.merchantName ?? "Unknown merchant",
     purchasedAt: (row.purchasedAt ?? row.createdAt).toISOString(),
+    ...(row.purchasedAt ? {} : { dateMissing: true }),
     totalCents: row.totalCents ?? items.reduce((sum, i) => sum + i.lineTotalCents, 0),
     taxCents: row.taxCents ?? 0,
     items,

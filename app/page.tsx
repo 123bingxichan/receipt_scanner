@@ -1,5 +1,7 @@
-import { ReceiptDashboardApp } from "@/components/receipt-dashboard-app";
+import { Dashboard } from "@/components/dashboard";
+import { requirePageUser } from "@/lib/auth/session";
 
-export default function HomePage() {
-  return <ReceiptDashboardApp />;
+export default async function HomePage() {
+  await requirePageUser("/");
+  return <Dashboard />;
 }

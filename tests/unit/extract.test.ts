@@ -64,6 +64,20 @@ describe("helpers", () => {
     expect(rec.merchant).toBe("Unknown merchant");
     expect(rec.totalCents).toBe(469);
     expect(rec.purchasedAt).toBe("2026-10-01T00:00:00.000Z");
+    expect(rec.dateMissing).toBe(true);
+  });
+  it("doesn't flag a printed date as missing", () => {
+    const rec = toReceiptRecord({
+      id: "r1",
+      merchantName: null,
+      purchasedAt: new Date("2026-09-30T17:55:00Z"),
+      totalCents: 100,
+      rawText: null,
+      createdAt: new Date("2026-10-01T00:55:00Z"),
+      lineItems: []
+    });
+    expect(rec.purchasedAt).toBe("2026-09-30T17:55:00.000Z");
+    expect(rec).not.toHaveProperty("dateMissing");
   });
 });
 

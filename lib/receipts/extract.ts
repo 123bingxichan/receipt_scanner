@@ -1,15 +1,23 @@
 import { inferCategory, inferNecessity } from "@/lib/categorize";
+import type { ScanGuess } from "@/lib/learning/guess";
 import { findLabelledAmount, parseReceiptText } from "@/lib/ocr-parser";
+import type { ItemCategory, NecessityLevel } from "@/lib/types";
 
 export interface ExtractedItem {
   description: string;
   /** What the item really is; filled in by the item lookup. */
   productName?: string | null;
+  /** Its everyday name; filled in by the item lookup. */
+  shortName?: string | null;
   quantityText: string | null;
   quantityGrams: number | null;
   totalCents: number;
-  category: string;
-  necessity: string;
+  category: ItemCategory;
+  necessity: NecessityLevel;
+  /** Gemini's own category, whatever `category` ends up being; filled in by the item lookup. */
+  lookupCategory?: ItemCategory | null;
+  /** What to compare the user's corrections with; filled in by the learned categories. */
+  scanGuess?: ScanGuess;
 }
 
 export interface ExtractedReceipt {
@@ -19,6 +27,8 @@ export interface ExtractedReceipt {
   taxCents: number | null;
   totalCents: number | null;
   items: ExtractedItem[];
+  /** The item lookup was tried but didn't answer; filled in by the item lookup. */
+  lookupUnavailable?: boolean;
 }
 
 const GRAMS_PER_UNIT: Record<string, number> = { lb: 453.592, kg: 1000, oz: 28.3495 };

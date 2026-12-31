@@ -50,6 +50,15 @@ describe("parseReceiptText", () => {
     expect(parseReceiptText("Just a name")).toEqual({ merchant: "Just a name", purchasedAt: null, items: [] });
   });
 
+  it("reads a price under a dollar when the $ and the 0 are misread", () => {
+    const items = (row: string) => parseReceiptText(`Shop\nYELLOW ONION EA\t$0.99\n${row}\nBalance\t$1.98`).items.map((i) => i.lineTotal);
+    expect(items("YELLOW ONION EA\tBU.99")).toEqual([0.99, 0.99]);
+    expect(items("YELLOW ONION EA\t$O.99 F")).toEqual([0.99, 0.99]);
+    // Not in a price column, or not something a zero is mistaken for.
+    expect(items("NO.99")).toEqual([0.99]);
+    expect(items("YELLOW ONION EA\tBX.99")).toEqual([0.99]);
+  });
+
   it("only treats two-decimal amounts as prices", () => {
     expect(parseReceiptText("Shop\nMilk 4").items).toEqual([]);
   });
